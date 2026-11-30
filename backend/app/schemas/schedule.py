@@ -106,3 +106,22 @@ class BulkScheduleResponse(BaseModel):
     created_schedules: int
     created_slots: int
     closed_days: int
+
+class BulkScheduleCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schedule_ids: list[int] = Field(
+        min_length=1,
+        max_length=100,
+    )
+
+    @field_validator("schedule_ids")
+    @classmethod
+    def validate_schedule_ids(cls, values):
+        if any(value < 1 or value > 2147483647 for value in values):
+            raise ValueError("Invalid schedule ID.")
+
+        if len(values) != len(set(values)):
+            raise ValueError("Duplicate schedule IDs are not allowed.")
+
+        return sorted(values)

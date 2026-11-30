@@ -1324,22 +1324,42 @@
                                 <fieldset id="shop-delivery-coverage">
                     <legend>Delivery destination states</legend>
                     <p>
-                        Select where your clinic can deliver.
-                        The configured flat delivery fee applies
-                        to every selected state.
+                        Select the states your clinic delivers to.
+                        The delivery fee depends on whether the
+                        destination is within your clinic's state.
                     </p>
                     <div id="shop-delivery-states"></div>
                 </fieldset>
 
                 <div class="shop-delivery-fee">
-                    <label for="shop-delivery-fee">Delivery fee (RM)</label>
+                    <label for="shop-delivery-fee">
+                        Within clinic state (RM)
+                    </label>
                     <input id="shop-delivery-fee"
                            type="number"
                            min="0"
                            max="99999999.99"
                            step="0.01">
+
                     <small>
-                        A flat fee per delivery order. Enter 0 for free delivery.
+                        Applies when the delivery destination state
+                        matches your clinic's saved state.
+                    </small>
+                </div>
+
+                <div class="shop-delivery-fee">
+                    <label for="shop-other-state-delivery-fee">
+                        Other supported states (RM)
+                    </label>
+                    <input id="shop-other-state-delivery-fee"
+                           type="number"
+                           min="0"
+                           max="99999999.99"
+                           step="0.01">
+
+                    <small>
+                        Applies to other states selected above.
+                        Enter 0 for free delivery.
                     </small>
                 </div>
             </fieldset>
@@ -1455,6 +1475,8 @@
             get('shop-pickup').checked = data.pickup_enabled;
             get('shop-delivery').checked = data.delivery_enabled;
             get('shop-delivery-fee').value = data.delivery_fee;
+            get('shop-other-state-delivery-fee').value =
+                data.other_state_delivery_fee ?? data.delivery_fee;
 
             const coveredStates = new Set(data.delivery_states || []);
 
@@ -1546,14 +1568,40 @@
             return;
         }
 
+        const withinStateFee = get('shop-delivery-fee').value;
+        const otherStateFee =
+            get('shop-other-state-delivery-fee').value;
+
+        if (
+            delivery &&
+            (
+                withinStateFee.trim() === '' ||
+                otherStateFee.trim() === '' ||
+                !Number.isFinite(Number(withinStateFee)) ||
+                !Number.isFinite(Number(otherStateFee)) ||
+                Number(withinStateFee) < 0 ||
+                Number(otherStateFee) < 0
+            )
+        ) {
+            get('shop-settings-message').textContent =
+                'Enter valid delivery fees for both destinations.';
+            return;
+        }
+
         const body = {
             expected_version: shopSettingsData.version,
             pickup_enabled: pickup,
             delivery_enabled: delivery,
             delivery_states: deliveryStates,
             delivery_fee: delivery
-                ? get('shop-delivery-fee').value
-                : shopSettingsData.delivery_fee
+                ? withinStateFee
+                : shopSettingsData.delivery_fee,
+            other_state_delivery_fee: delivery
+                ? otherStateFee
+                : (
+                    shopSettingsData.other_state_delivery_fee ??
+                    shopSettingsData.delivery_fee
+                )
         };
 
         saving = true;

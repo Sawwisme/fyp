@@ -28,6 +28,7 @@ from app.services.delivery_coverage_service import (
 from app.services.checkout_selection_service import (
     select_checkout_items,
 )
+from app.services.delivery_fee_service import calculate_delivery_fee
 
 def _fingerprint(clinic_id: int, data: ShopOrderCreate) -> str:
     payload = data.model_dump(mode="json")
@@ -298,7 +299,10 @@ def create_order(
             )
 
             address = data.delivery_address
-            shipping_fee = clinic.shop_delivery_fee
+            shipping_fee = calculate_delivery_fee(
+                clinic,
+                data.delivery_state,
+            )
 
         total = subtotal + shipping_fee
 

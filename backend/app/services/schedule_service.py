@@ -485,3 +485,106 @@ def update_slot_status(
 
     db.refresh(schedule)
     return serialize_schedule(schedule)
+
+def cancel_multiple_schedules(db, current_user, schedule_ids):
+    try:
+        administrator = get_admin_record(db, current_user)
+
+        # Follow the clinic → veterinarian → schedule lock order.
+        clinic = db.scalar(
+            select(Clinic)
+            .where(
+                Clinic.clinic_id == administrator.clinic_id,
+                Clinic.status == "active",
+            )
+            .with_for_update()
+        )
+
+        if clinic is None:
+            raise HTTPException(403, "Your clinic is not active.")
+
+        identities = db.execute(
+            select(
+                Schedule.schedule_id,
+                Schedule.veterinarian_id,
+            )
+            .join(Veterinarian)
+            .where(
+                Schedule.schedule_id.in_(schedule_ids),
+                Veterinarian.clinic_id == clinic.clinic_id,
+            )
+        ).all()
+
+        if len(identities) != len(schedule_ids):
+            raise HTTPException(
+                404,
+                "One or more schedules are unavailable to your account.",
+            )
+
+        schedules = []
+
+        for schedule_id, _ in sorted(
+            identities,
+            key=lambda row: (row.veterinarian_id, row.schedule_id),
+        ):
+            schedules.append(
+                lock_schedule(db, schedule_id, current_user)
+            )
+
+        now = datetime.now(CLINIC_TIMEZONE)
+
+        # Validate every schedule before changing anything.
+        for schedule in schedules:
+            if schedule.status != "active":
+                raise HTTPException(
+                    409,
+                    f"Schedule #{schedule.schedule_id} is no longer active. "
+                    "Nothing was cancelled. Reload the schedules.",
+                )
+
+            starts_at = datetime.combine(
+                schedule.schedule_date,
+                schedule.start_time,
+                tzinfo=CLINIC_TIMEZONE,
+            )
+
+            if starts_at <= now:
+                raise HTTPException(
+                    409,
+                    f"Schedule #{schedule.schedule_id} has already started. "
+                    "Nothing was cancelled.",
+                )
+
+        slots = list(
+            db.scalars(
+                select(TimeSlot)
+                .where(TimeSlot.schedule_id.in_(schedule_ids))
+                .order_by(TimeSlot.time_slot_id)
+                .execution_options(populate_existing=True)
+                .with_for_update()
+            ).all()
+        )
+
+        # Uses the same appointment protection as single cancellation.
+        reject_occupied_slots(
+            db,
+            [slot.time_slot_id for slot in slots],
+        )
+
+        for schedule in schedules:
+            schedule.status = "cancelled"
+
+        for slot in slots:
+            slot.status = "blocked"
+
+        result = {
+            "cancelled_count": len(schedules),
+            "blocked_slots": len(slots),
+        }
+
+        db.commit()
+        return result
+
+    except Exception:
+        db.rollback()
+        raise

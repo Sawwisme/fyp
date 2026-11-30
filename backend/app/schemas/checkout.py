@@ -25,6 +25,13 @@ class ShopSettingsUpdate(BaseModel):
         max_length=16,
     )
 
+    other_state_delivery_fee: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=10,
+        decimal_places=2,
+    )
+
     @field_validator("delivery_states")
     @classmethod
     def validate_delivery_states(cls, values):
@@ -55,6 +62,7 @@ class ShopSettingsResponse(BaseModel):
     pickup_address: str | None
     version: int
     delivery_states: list[str] = Field(default_factory=list)
+    other_state_delivery_fee: Decimal | None = None
 
 class CheckoutQuoteRequest(CheckoutSelection):
     model_config = ConfigDict(extra="forbid")

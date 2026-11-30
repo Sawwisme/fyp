@@ -24,6 +24,8 @@ from app.services.checkout_selection_service import (
     select_checkout_items,
 )
 
+from app.services.delivery_fee_service import calculate_delivery_fee
+
 def _settings_response(clinic: Clinic):
     return ShopSettingsResponse(
         clinic_id=clinic.clinic_id,
@@ -31,6 +33,11 @@ def _settings_response(clinic: Clinic):
         pickup_enabled=clinic.shop_pickup_enabled,
         delivery_enabled=clinic.shop_delivery_enabled,
         delivery_fee=clinic.shop_delivery_fee,
+                other_state_delivery_fee=(
+            clinic.shop_other_state_delivery_fee
+            if clinic.shop_other_state_delivery_fee is not None
+            else clinic.shop_delivery_fee
+        ),
         pickup_address=clinic.address,
         version=clinic.shop_version,
         delivery_states=list(clinic.shop_delivery_states or []),
@@ -94,6 +101,12 @@ def update_shop_settings(
         clinic.shop_pickup_enabled = data.pickup_enabled
         clinic.shop_delivery_enabled = data.delivery_enabled
         clinic.shop_delivery_fee = data.delivery_fee
+        if data.other_state_delivery_fee is not None:
+            clinic.shop_other_state_delivery_fee = (
+                data.other_state_delivery_fee
+            )
+        elif clinic.shop_other_state_delivery_fee is None:
+            clinic.shop_other_state_delivery_fee = data.delivery_fee
         clinic.shop_delivery_states = list(data.delivery_states)
         clinic.shop_version += 1
         clinic.updated_at = datetime.now(
@@ -232,7 +245,10 @@ def get_checkout_quote(
             data.delivery_state,
         )
         
-        fee = clinic.shop_delivery_fee
+        fee = calculate_delivery_fee(
+            clinic,
+            data.delivery_state,
+        )
         pickup_address = None
 
     total = subtotal + fee

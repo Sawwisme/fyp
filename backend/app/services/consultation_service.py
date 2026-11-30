@@ -1333,3 +1333,31 @@ def list_patient_consultation_history(
         }
         for item in records
     ]
+
+def list_medication_names(db, current_user):
+    veterinarian = get_profile(db, current_user)
+
+    # Names only, from completed consultations at this clinic.
+    # These are typing suggestions, not prescribing recommendations.
+    names = db.scalars(
+        select(Prescription.medication_name)
+        .join(
+            Consultation,
+            Consultation.consultation_id
+            == Prescription.consultation_id,
+        )
+        .where(
+            Consultation.clinic_id == veterinarian.clinic_id,
+            Consultation.status == "completed",
+        )
+        .distinct()
+        .order_by(Prescription.medication_name)
+        .limit(200)
+    ).all()
+
+    return sorted({
+        name.strip()
+        for name in names
+        if name and name.strip()
+    })
+

@@ -12,6 +12,7 @@ from app.schemas.schedule import (
     SlotStatusUpdate,
     BulkScheduleCreate,
     BulkScheduleResponse,
+    BulkScheduleCancel,
 )
 from app.services import schedule_service, bulk_schedule_service, clinic_schedule_overview_service
 
@@ -70,6 +71,20 @@ def list_schedules(
         schedule_date,
         offset,
         limit,
+    )
+
+@router.post("/bulk-cancel")
+def cancel_multiple_schedules(
+    data: BulkScheduleCancel,
+    current_user: User = Depends(
+        require_roles("clinic_administrator")
+    ),
+    db: Session = Depends(get_db),
+):
+    return schedule_service.cancel_multiple_schedules(
+        db,
+        current_user,
+        data.schedule_ids,
     )
 
 @router.post(

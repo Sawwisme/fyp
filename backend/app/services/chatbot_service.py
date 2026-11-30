@@ -12,6 +12,8 @@ from app.services.pet_service import get_owner_profile, get_pet
 
 from app.services.chatbot_engine_service import load_chatbot_module
 
+from app.services.chatbot_clinic_service import clinic_operation_reply
+
 multilingual_safety_reply = load_chatbot_module(
     "chatbot_safety"
 ).multilingual_safety_reply
@@ -350,26 +352,36 @@ def send_message(
                 language = language_request
                 answer = language_preference_reply(language)
             else:
-                engine_message, language = (
-                    prepare_multilingual_question(
-                        message,
+                # Safety and explicit language switching stay above this.
+                clinic_answer = clinic_operation_reply(
+                    db,
+                    message,
+                    language=language,
+                )
+
+                if clinic_answer is not None:
+                    answer = clinic_answer
+                else:
+                    engine_message, language = (
+                        prepare_multilingual_question(
+                            message,
+                            language,
+                        )
+                    )
+
+                    answer = generate_contextual_reply(
+                        db,
+                        current_user,
+                        conversation,
+                        engine_message,
+                        language=language,
+                        product_preferences=product_preferences,
+                    )
+
+                    answer = localize_faq_answer(
+                        answer,
                         language,
                     )
-                )
-
-                answer = generate_contextual_reply(
-                    db,
-                    current_user,
-                    conversation,
-                    engine_message,
-                    language=language,
-                    product_preferences=product_preferences,
-                )
-
-                answer = localize_faq_answer(
-                    answer,
-                    language,
-                )
 
         answer["language"] = language
         now = utc_now()

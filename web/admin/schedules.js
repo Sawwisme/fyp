@@ -13,6 +13,67 @@
     const listMessage = document.getElementById('schedule-list-message');
     const list = document.getElementById('schedule-list');
 
+    const cancelSelectedButton =
+        document.getElementById('cancel-selected-schedules');
+
+    function updateCancelSelection() {
+        const count = list.querySelectorAll(
+            '.schedule-cancel-choice:checked'
+        ).length;
+
+        cancelSelectedButton.disabled = busy || count === 0;
+        cancelSelectedButton.textContent = count
+            ? `Cancel selected schedules (${count})`
+            : 'Cancel selected schedules';
+    }
+
+    cancelSelectedButton.addEventListener('click', async () => {
+        if (busy) return;
+
+        const selected = [
+            ...list.querySelectorAll('.schedule-cancel-choice:checked')
+        ];
+
+        if (!selected.length) return;
+
+        const description = selected
+            .map(input => input.dataset.description)
+            .join('\n');
+
+        if (!window.confirm(
+            `Cancel ${selected.length} working period(s)?\n\n` +
+            description +
+            '\n\nAll selected periods must be free of appointments. ' +
+            'If any is blocked, nothing will be cancelled.'
+        )) return;
+
+        setBusy(true);
+        updateCancelSelection();
+
+        try {
+            const result = await request('/schedules/bulk-cancel', {
+                schedule_ids: selected.map(input => Number(input.value))
+            }, 'POST');
+
+            await renderSchedules();
+
+            finishScheduleAction(
+                form,
+                `${result.cancelled_count} schedules cancelled. ` +
+                `${result.blocked_slots} slots blocked.`,
+                dateInput.value
+            );
+        } catch (error) {
+            // Reload before retrying, including after an uncertain response.
+            await renderSchedules();
+            listMessage.textContent =
+                error.message + ' Review the refreshed schedules.';
+        } finally {
+            setBusy(false);
+            updateCancelSelection();
+        }
+    });
+
     const bulkForm = document.getElementById('bulk-schedule-form');
     const bulkFields = document.getElementById('bulk-schedule-fields');
     const bulkVetOptions = document.getElementById('bulk-vet-options');
@@ -134,6 +195,14 @@
         list.querySelectorAll('button').forEach(button => {
             button.disabled = value;
         });
+
+        list.querySelectorAll('.schedule-cancel-choice').forEach(input => {
+            input.disabled = value;
+        });
+        updateCancelSelection();
+
+        const mode = document.getElementById('schedule-generation-mode');
+        if (mode) mode.disabled = value;
     }
 
     function finishScheduleAction(sourceForm, text, selectedDate) {
@@ -207,6 +276,7 @@
 
     async function renderSchedules() {
         list.replaceChildren();
+        updateCancelSelection();
 
         listMessage.classList.remove('schedule-empty');
 
@@ -254,6 +324,32 @@
                     schedule.status === 'active' &&
                     scheduleStart > Date.now()
                 ) {
+                    const choiceLabel = document.createElement('label');
+                choiceLabel.style.display = 'flex';
+                choiceLabel.style.alignItems = 'center';
+                choiceLabel.style.gap = '8px';
+
+                const choice = document.createElement('input');
+                choice.type = 'checkbox';
+                choice.className = 'schedule-cancel-choice';
+                choice.value = String(schedule.schedule_id);
+                choice.style.width = 'auto';
+
+                const description =
+                    `${vetSelect.selectedOptions[0]?.textContent || 'Vet'} · ` +
+                    `${schedule.schedule_date} · ` +
+                    `${schedule.start_time.slice(0, 5)}–` +
+                    `${schedule.end_time.slice(0, 5)}`;
+
+                choice.dataset.description = description;
+                choice.addEventListener('change', updateCancelSelection);
+
+                choiceLabel.append(
+                    choice,
+                    document.createTextNode('Select this working period')
+                );
+
+                details.appendChild(choiceLabel);
                     const cancelButton = document.createElement('button');
                     cancelButton.type = 'button';
                     cancelButton.className =

@@ -41,6 +41,11 @@ class Clinic(Base):
     osm_type = Column(String(10), nullable=True)
     osm_id = Column(BigInteger, nullable=True)
 
+    shop_other_state_delivery_fee = Column(
+        Numeric(10, 2),
+        nullable=True,
+    )
+
     address = Column(String(255), nullable=True)
     state = Column(String(50), nullable=True)
     phone_number = Column(String(20), nullable=True)

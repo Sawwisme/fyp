@@ -89,6 +89,75 @@
         );
     }
 
+    function ensurePrescriptionOptions() {
+        function makeList(id, values) {
+            let list = get(id);
+
+            if (!list) {
+                list = document.createElement('datalist');
+                list.id = id;
+                document.body.appendChild(list);
+            }
+
+            list.replaceChildren();
+
+            for (const value of values) {
+                const option = document.createElement('option');
+                option.value = value;
+                list.appendChild(option);
+            }
+
+            return list;
+        }
+
+        makeList('prescription-medication-options', []);
+
+        makeList('prescription-frequency-options', [
+            'Once daily',
+            'Twice daily',
+            'Three times daily',
+            'Every 12 hours',
+            'Every 8 hours'
+        ]);
+
+        makeList('prescription-route-options', [
+            'Oral',
+            'Topical',
+            'Subcutaneous',
+            'Intramuscular',
+            'Intravenous'
+        ]);
+    }
+
+    async function loadMedicationOptions() {
+        ensurePrescriptionOptions();
+
+        try {
+            const names = await vetRequest(
+                '/consultations/medication-options'
+            );
+
+            if (
+                !Array.isArray(names) ||
+                names.some(name => typeof name !== 'string')
+            ) {
+                throw new Error('Invalid medication options response.');
+            }
+
+            const list = get('prescription-medication-options');
+            list.replaceChildren();
+
+            for (const name of names) {
+                const option = document.createElement('option');
+                option.value = name;
+                list.appendChild(option);
+            }
+        } catch (error) {
+            // Manual entry remains available if suggestions fail.
+            console.warn('Medication suggestions unavailable:', error);
+        }
+    }
+
     function createRow(kind, item = {}, changed = true) {
         const root = rootFor(kind);
 
@@ -152,6 +221,39 @@
                         : '';
 
             input.value = item[name] ?? defaultValue;
+
+            if (kind === 'prescription') {
+                const listIds = {
+                    medication_name: 'prescription-medication-options',
+                    frequency: 'prescription-frequency-options',
+                    administration_route: 'prescription-route-options'
+                };
+
+                if (listIds[name]) {
+                    input.setAttribute('list', listIds[name]);
+                    input.autocomplete = 'off';
+                }
+
+                if (name === 'medication_name') {
+                    input.placeholder =
+                        'Type a medication name or choose a recorded name';
+                }
+
+                if (name === 'frequency') {
+                    input.placeholder =
+                        'Choose a frequency or enter custom directions';
+                }
+
+                if (name === 'dosage') {
+                    input.placeholder =
+                        'Enter prescribed amount and unit';
+                }
+
+                if (name === 'duration') {
+                    input.placeholder =
+                        'Enter the prescribed duration';
+                }
+            }
 
             label.htmlFor = input.id;
             label.textContent = labelText;
@@ -914,6 +1016,11 @@
 
             render(data);
             message.textContent = '';
+
+            if (data.status === 'draft') {
+                void loadMedicationOptions();
+            }
+
         } catch (error) {
             needsReload = true;
             message.textContent = error.message;

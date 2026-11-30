@@ -82,14 +82,9 @@
                 </section>
 
                 <div class="schedule-workspace-actions">
-                    <button class="secondary compact-button" type="button" data-schedule-editor="automatic"
+                    <button class="secondary compact-button" type="button" data-schedule-editor="generation"
                         aria-expanded="false">
-                        Automatic Scheduling
-                    </button>
-
-                    <button class="secondary compact-button" type="button" data-schedule-editor="multiple"
-                        aria-expanded="false">
-                        Assign Multiple Vets
+                        Generate schedules
                     </button>
 
                     <button class="secondary compact-button" type="button" data-schedule-editor="individual"
@@ -347,6 +342,10 @@
                     </button>
 
                     <p id="schedule-list-message" role="status" aria-live="polite"></p>
+
+                    <button id="cancel-selected-schedules" type="button" class="secondary compact-button" disabled>
+                        Cancel selected schedules
+                    </button>
 
                     <div id="schedule-list"></div>
                 </section>

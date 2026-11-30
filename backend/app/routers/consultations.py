@@ -26,6 +26,21 @@ router = APIRouter(
     tags=["Consultations"],
 )
 
+@router.get(
+    "/medication-options",
+    response_model=list[str],
+)
+def medication_options(
+    current_user: User = Depends(
+        require_roles("veterinarian")
+    ),
+    db: Session = Depends(get_db),
+):
+    return consultation_service.list_medication_names(
+        db,
+        current_user,
+    )
+
 
 @router.post(
     "/appointments/{appointment_id}/start",
