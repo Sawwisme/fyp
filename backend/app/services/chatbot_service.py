@@ -353,10 +353,13 @@ def send_message(
                 answer = language_preference_reply(language)
             else:
                 # Safety and explicit language switching stay above this.
+                if any('\u4e00' <= character <= '\u9fff' for character in message):
+                    language = 'zh'
                 clinic_answer = clinic_operation_reply(
                     db,
                     message,
                     language=language,
+                    conversation=conversation,
                 )
 
                 if clinic_answer is not None:
@@ -417,6 +420,7 @@ def send_message(
                 "mode": answer["mode"],
                 "sources": answer["sources"],
                 "similarity": answer["similarity"],
+                "clinic_context": answer.get("clinic_context"),
                 "context_reference": answer.get("context_reference"),
                 "products": answer.get("products", []),
                 "recommended_action": answer.get(

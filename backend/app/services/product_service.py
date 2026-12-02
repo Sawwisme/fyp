@@ -18,6 +18,34 @@ from app.schemas.products import (
 )
 from app.services.admin_profile_service import get_admin_record
 
+def reject_duplicate_product(
+    db,
+    clinic_id,
+    category_id,
+    product_name,
+    exclude_product_id=None,
+):
+    normalized_name = product_name.strip().lower()
+
+    statement = select(Product.product_id).where(
+        Product.clinic_id == clinic_id,
+        Product.category_id == category_id,
+        func.lower(func.trim(Product.product_name)) == normalized_name,
+    )
+
+    if exclude_product_id is not None:
+        statement = statement.where(
+            Product.product_id != exclude_product_id
+        )
+
+    existing_id = db.scalar(statement.limit(1))
+
+    if existing_id is not None:
+        raise HTTPException(
+            409,
+            "A product with this name already exists in this category. "
+            "Edit the existing product or adjust its stock instead.",
+        )
 
 def list_categories(
     db: Session,
@@ -133,10 +161,17 @@ def create_product(
                 "to your clinic.",
             )
 
+        reject_duplicate_product(
+            db,
+            clinic.clinic_id,
+            data.category_id,
+            data.product_name,
+        )
+
         product = Product(
             clinic_id=clinic.clinic_id,
             category=category,
-            product_name=data.product_name,
+            product_name=data.product_name.strip(),
             description=data.description or None,
             price=data.price,
             stock_quantity=data.stock_quantity,
@@ -288,8 +323,16 @@ def update_product(
                 "to your clinic.",
             )
 
+        reject_duplicate_product(
+            db,
+            clinic.clinic_id,
+            data.category_id,
+            data.product_name,
+            exclude_product_id=product.product_id,
+        )
+
         product.category = category
-        product.product_name = data.product_name
+        product.product_name = data.product_name.strip()
         product.description = data.description or None
         product.price = data.price
         product.status = data.status

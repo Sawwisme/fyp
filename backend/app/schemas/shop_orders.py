@@ -11,8 +11,9 @@ from pydantic import (
     model_validator,
 )
 from app.schemas.checkout_selection import CheckoutSelection
+from app.schemas.delivery_location import DeliveryLocation
 
-class ShopOrderCreate(CheckoutSelection):
+class ShopOrderCreate(CheckoutSelection, DeliveryLocation):
     model_config = ConfigDict(
         extra="forbid",
         str_strip_whitespace=True,
@@ -88,6 +89,7 @@ class ShopOrderItemResponse(BaseModel):
 
 
 class ShopOrderResponse(BaseModel):
+    delivery_mode: str | None = None
     order_id: int
     clinic_id: int
     clinic_name: str
@@ -98,6 +100,8 @@ class ShopOrderResponse(BaseModel):
     receipt_number: str | None = None
     payment_date: datetime | None = None
     paid_amount: Decimal | None = None
+    delivery_latitude: float | None = None
+    delivery_longitude: float | None = None
 
     shipping_method: str
     shipping_address: str

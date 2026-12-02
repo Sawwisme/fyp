@@ -75,7 +75,7 @@ def local_day(db, column):
 
 def build_report(db, user, start=None, end=None, report_type='overview',
                  status=None, veterinarian_id=None, payment_method=None,
-                 payment_source=None, shipping_method=None, medication=None):
+                 payment_source=None, shipping_method=None, medication=None, include_details=False):
     start,end,utc_start,utc_end = period(start,end)
     admin = user.role == 'clinic_administrator'
     profile = get_admin_record(db,user) if admin else get_profile(db,user)
@@ -174,6 +174,16 @@ def build_report(db, user, start=None, end=None, report_type='overview',
         if shipping_method: orders=orders.where(Order.shipping_method == shipping_method)
         result['summary']['orders']=count_rows(db,orders)
         result['order_statuses']=status_counts(db,orders,Order.order_status) if veterinarian_id is None else None
+    if include_details:
+        from app.services.report_detail_service import detail_sections
+        statements = dict(appointments=appts, consultations=consults,
+                          treatments=treatments, prescriptions=prescriptions,
+                          followups=followups)
+        if admin and veterinarian_id is None:
+            statements['orders'] = orders
+        result['detail_sections'] = detail_sections(
+            db, report_type, statements, clinic_id, utc_start, utc_end,
+            admin and veterinarian_id is None, payment_method, payment_source)
     return result
 
 

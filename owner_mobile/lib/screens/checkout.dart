@@ -6,6 +6,8 @@ import 'dart:math';
 
 import 'shop_order_details.dart';
 import '../services/profile_service.dart';
+import 'package:latlong2/latlong.dart';
+import 'delivery_location_picker.dart';
 
 class CheckoutScreen extends StatefulWidget {
   final CheckoutService service;
@@ -47,15 +49,27 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _noteController = TextEditingController();
 
   String? _deliveryState;
+  String? _deliveryMode;
   bool _profilePrefilled = false;
   int _quoteRequest = 0;
 
   static const _states = [
-    'Johor', 'Kedah', 'Kelantan', 'Melaka',
-    'Negeri Sembilan', 'Pahang', 'Pulau Pinang',
-    'Perak', 'Perlis', 'Sabah', 'Sarawak',
-    'Selangor', 'Terengganu',
-    'W.P. Kuala Lumpur', 'W.P. Labuan', 'W.P. Putrajaya',
+    'Johor',
+    'Kedah',
+    'Kelantan',
+    'Melaka',
+    'Negeri Sembilan',
+    'Pahang',
+    'Pulau Pinang',
+    'Perak',
+    'Perlis',
+    'Sabah',
+    'Sarawak',
+    'Selangor',
+    'Terengganu',
+    'W.P. Kuala Lumpur',
+    'W.P. Labuan',
+    'W.P. Putrajaya',
   ];
 
   Map<String, dynamic>? _pendingOrder;
@@ -91,11 +105,78 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         '${hex.substring(20)}';
   }
 
+  LatLng? _deliveryLocation;
+  String? _confirmedLocationAddress;
+
+  bool get _usesDistancePricing =>
+      _deliveryMode == 'local' ||
+      (_deliveryMode == null && _settings?['distance_pricing_enabled'] == true);
+
+  bool get _hasConfirmedDeliveryPin =>
+      _deliveryLocation != null &&
+      _confirmedLocationAddress == _addressController.text.trim();
+
+  void _invalidateDeliveryPin() {
+    _quoteRequest++;
+    _deliveryLocation = null;
+    _confirmedLocationAddress = null;
+    _quote = null;
+    _quoting = false;
+    _quoteError =
+        'Confirm your delivery location again after changing the address.';
+  }
+
+  Future<void> _chooseDeliveryLocation() async {
+    if (_placing || _quoting || _pendingOrder != null) return;
+
+    final address = _addressController.text.trim();
+
+    if (address.length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter your full delivery address first.'),
+        ),
+      );
+      return;
+    }
+
+    final result = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => DeliveryLocationPicker(
+          // Initial viewing position only; never a confirmed destination.
+          initialCenter: _deliveryLocation ?? const LatLng(4.2105, 101.9758),
+          selectedLocation: _deliveryLocation,
+        ),
+      ),
+    );
+
+    if (!mounted || result == null) return;
+
+    // Do not retain a pin for an address changed during selection.
+    if (_addressController.text.trim() != address) return;
+
+    setState(() {
+      _deliveryLocation = result;
+      _confirmedLocationAddress = address;
+    });
+    if (_method == 'delivery') await _loadQuote('delivery');
+  }
+
   Future<void> _placeOrder() async {
     if (_placing || _quoting || _loading || _quote == null) return;
 
     if (_pendingOrder == null) {
       if (!(_formKey.currentState?.validate() ?? false)) return;
+      if (_method == 'delivery' &&
+          _usesDistancePricing &&
+          !_hasConfirmedDeliveryPin) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Confirm your delivery location first.'),
+          ),
+        );
+        return;
+      }
 
       FocusScope.of(context).unfocus();
 
@@ -105,9 +186,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         'expected_settings_version': _quote!['settings_version'],
         'expected_total_amount': _quote!['total_amount'].toString(),
         'shipping_method': _method,
+        if (_method == 'delivery' && _deliveryMode != null)
+          'delivery_mode': _deliveryMode,
         'payment_method': _paymentMethod,
         'recipient_name': _nameController.text.trim(),
         'recipient_phone': _phoneController.text.trim(),
+        if (_method == 'delivery' &&
+            _deliveryLocation != null &&
+            _confirmedLocationAddress == _addressController.text.trim()) ...{
+          'delivery_latitude': _deliveryLocation!.latitude,
+          'delivery_longitude': _deliveryLocation!.longitude,
+        },
         if (_method == 'delivery')
           'delivery_address': _addressController.text.trim(),
         'owner_note': _noteController.text.trim().isEmpty
@@ -115,8 +204,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             : _noteController.text.trim(),
         if (_selectedProductIds != null)
           'selected_product_ids': _selectedProductIds,
-        if (_method == 'delivery')
-          'delivery_state': _deliveryState,
+        if (_method == 'delivery') 'delivery_state': _deliveryState,
       };
     }
 
@@ -153,7 +241,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       final code = error is ApiException ? error.statusCode : null;
 
-      final uncertainResponse = code == null ||
+      final uncertainResponse =
+          code == null ||
           code >= 500 ||
           code < 300 ||
           code == 408 ||
@@ -165,7 +254,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
         if (_uncertain) {
           _orderError =
-          'The order could not be confirmed. Tap Retry order '
+              'The order could not be confirmed. Tap Retry order '
               'to check or submit the same order safely.';
         } else {
           // A definite rejection allows editing and a fresh quote.
@@ -173,16 +262,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _orderError = error.toString();
           _quote = null;
           _quoteError =
-          'Reload checkout and review the latest stock and total.';
+              'Reload checkout and review the latest stock and total.';
         }
       });
     }
   }
 
   Widget _paymentOptions() {
-    final locked = _placing ||
-        _quoting ||
-        _pendingOrder != null;
+    final locked = _placing || _quoting || _pendingOrder != null;
 
     return _panel(
       Column(
@@ -190,10 +277,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         children: [
           const Text(
             'Payment method',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
@@ -218,10 +302,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             onChanged: locked
                 ? null
                 : (value) {
-              if (value == null) return;
+                    if (value == null) return;
 
-              setState(() => _paymentMethod = value);
-            },
+                    setState(() => _paymentMethod = value);
+                  },
           ),
           const SizedBox(height: 12),
           Text(
@@ -230,10 +314,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 : _method == 'delivery'
                 ? 'Delivery orders require online payment.'
                 : 'Pay online after placing your order.',
-            style: const TextStyle(
-              color: Colors.black54,
-              height: 1.5,
-            ),
+            style: const TextStyle(color: Colors.black54, height: 1.5),
           ),
         ],
       ),
@@ -251,10 +332,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           children: [
             const Text(
               'Contact details',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -300,6 +378,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _addressController,
+                onChanged: (_) {
+                  if (_deliveryLocation == null) return;
+
+                  setState(() {
+                    _invalidateDeliveryPin();
+                  });
+                },
                 enabled: !locked,
                 maxLength: 500,
                 minLines: 3,
@@ -318,6 +403,39 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   return null;
                 },
               ),
+              const SizedBox(height: 12),
+              if (_usesDistancePricing)
+                OutlinedButton.icon(
+                  onPressed: locked || _quoting
+                      ? null
+                      : _chooseDeliveryLocation,
+                  icon: const Icon(Icons.location_on_outlined),
+                  label: Text(
+                    _deliveryLocation == null
+                        ? 'Select delivery location on map'
+                        : 'Change delivery location',
+                  ),
+                ),
+              if (_deliveryLocation != null &&
+                  _confirmedLocationAddress ==
+                      _addressController.text.trim()) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Pin selected: '
+                  '${_deliveryLocation!.latitude.toStringAsFixed(6)}, '
+                  '${_deliveryLocation!.longitude.toStringAsFixed(6)}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF237A4B),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Confirm the pin matches your written address. '
+                  'The map does not verify the address automatically.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
             ],
             const SizedBox(height: 14),
             TextFormField(
@@ -370,6 +488,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       _cart = results[0];
       _settings = results[1];
+      if (_settings!['local_delivery_enabled'] == true) {
+        _deliveryMode = 'local';
+      } else if (_settings!['courier_enabled'] == true) {
+        _deliveryMode = 'courier';
+      } else {
+        _deliveryMode =
+            null; // Existing settings until the admin saves the new form.
+      }
 
       if (!_profilePrefilled) {
         final profile = results[2];
@@ -377,12 +503,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
         _nameController.text = user['full_name']?.toString() ?? '';
         _phoneController.text = user['phone_number']?.toString() ?? '';
-        _addressController.text =
-            profile['default_address']?.toString() ?? '';
+        _addressController.text = profile['default_address']?.toString() ?? '';
 
         final state = profile['default_state'];
-        _deliveryState =
-        state is String && _states.contains(state) ? state : null;
+        _deliveryState = state is String && _states.contains(state)
+            ? state
+            : null;
 
         _profilePrefilled = true;
       }
@@ -394,9 +520,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         );
       }
 
-      _method = _settings!['pickup_enabled'] == true
-          ? 'pickup'
-          : 'delivery';
+      _method = _settings!['pickup_enabled'] == true ? 'pickup' : 'delivery';
 
       await _loadQuote(_method!);
     } catch (error) {
@@ -411,6 +535,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _loadQuote(String method) async {
     final request = ++_quoteRequest;
     final destination = _deliveryState;
+    final pin = _hasConfirmedDeliveryPin ? _deliveryLocation : null;
 
     setState(() {
       _method = method;
@@ -432,6 +557,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
+    if (method == 'delivery' && _usesDistancePricing && pin == null) {
+      setState(() {
+        _quoting = false;
+        _quoteError =
+            'Enter your address and confirm its delivery pin on the map.';
+      });
+      return;
+    }
+
     try {
       final quote = await widget.service.getQuote(
         clinicId: widget.clinicId,
@@ -439,12 +573,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         shippingMethod: method,
         selectedProductIds: _selectedProductIds,
         deliveryState: method == 'delivery' ? destination : null,
+        deliveryMode: method == 'delivery' ? _deliveryMode : null,
+        deliveryLatitude: method == 'delivery' ? pin?.latitude : null,
+        deliveryLongitude: method == 'delivery' ? pin?.longitude : null,
       );
 
       if (!mounted || request != _quoteRequest) return;
 
       if (method == 'delivery' &&
-          quote['delivery_state'] != destination) {
+          (quote['delivery_state'] != destination ||
+              quote['delivery_mode'] != _deliveryMode)) {
         throw const ApiException(
           'The delivery destination could not be confirmed.',
         );
@@ -461,11 +599,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  Widget _amountRow(
-      String label,
-      dynamic amount, {
-        bool total = false,
-      }) {
+  Widget _amountRow(String label, dynamic amount, {bool total = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -518,10 +652,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             children: [
               Text(_error!, textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _load,
-                child: const Text('Try again'),
-              ),
+              OutlinedButton(onPressed: _load, child: const Text('Try again')),
             ],
           ),
         ),
@@ -533,10 +664,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       children: [
         Text(
           _cart!['clinic_name'].toString(),
-          style: const TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.bold,
-          ),
+          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 18),
         _panel(
@@ -545,10 +673,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             children: [
               const Text(
                 'Receive your order',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
@@ -574,11 +699,52 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 onChanged: (_quoting || _placing || _pendingOrder != null)
                     ? null
                     : (value) {
-                  if (value != null) _loadQuote(value);
-                },
+                        if (value != null) _loadQuote(value);
+                      },
               ),
               if (_method == 'delivery') ...[
                 const SizedBox(height: 14),
+                if (_settings!['local_delivery_enabled'] == true ||
+                    _settings!['courier_enabled'] == true) ...[
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('delivery-mode-$_deliveryMode'),
+                    initialValue: _deliveryMode,
+                    decoration: const InputDecoration(
+                      labelText: 'Delivery service',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      if (_settings!['local_delivery_enabled'] == true)
+                        const DropdownMenuItem(
+                          value: 'local',
+                          child: Text('Local delivery'),
+                        ),
+                      if (_settings!['courier_enabled'] == true)
+                        const DropdownMenuItem(
+                          value: 'courier',
+                          child: Text('Courier delivery'),
+                        ),
+                    ],
+                    onChanged: _placing || _quoting || _pendingOrder != null
+                        ? null
+                        : (value) {
+                            if (value == null) return;
+                            setState(() {
+                              _quoteRequest++;
+                              _quote = null;
+                              _deliveryMode = value;
+                            });
+                            _loadQuote('delivery');
+                          },
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    _deliveryMode == 'courier'
+                        ? 'Courier fee is based on the destination zone. The local radius does not apply.'
+                        : 'Local fee is based on the confirmed map pin and straight-line distance.',
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 DropdownButtonFormField<String>(
                   key: ValueKey('delivery-state-$_deliveryState'),
                   initialValue: _deliveryState ?? '',
@@ -587,7 +753,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     labelText: 'Delivery destination state',
                     border: OutlineInputBorder(),
                     helperText:
-                    'Check this matches the delivery address below.',
+                        'Check this matches the delivery address below.',
                   ),
                   items: [
                     const DropdownMenuItem(
@@ -595,27 +761,22 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       child: Text('Select state'),
                     ),
                     for (final state in _states)
-                      DropdownMenuItem(
-                        value: state,
-                        child: Text(state),
-                      ),
+                      DropdownMenuItem(value: state, child: Text(state)),
                   ],
-                  onChanged:
-                  _placing || _quoting || _pendingOrder != null
+                  onChanged: _placing || _quoting || _pendingOrder != null
                       ? null
                       : (value) {
-                    setState(() {
-                      _deliveryState =
-                      value == null || value.isEmpty
-                          ? null
-                          : value;
-                    });
-                    _loadQuote('delivery');
-                  },
+                          setState(() {
+                            _invalidateDeliveryPin();
+                            _deliveryState = value == null || value.isEmpty
+                                ? null
+                                : value;
+                          });
+                          _loadQuote('delivery');
+                        },
                 ),
               ],
-              if (_method == 'pickup' &&
-                  _quote?['pickup_address'] != null) ...[
+              if (_method == 'pickup' && _quote?['pickup_address'] != null) ...[
                 const SizedBox(height: 14),
                 const Text(
                   'Pickup address',
@@ -637,10 +798,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _quoteError!,
-                  style: const TextStyle(color: Colors.red),
-                ),
+                Text(_quoteError!, style: const TextStyle(color: Colors.red)),
                 TextButton(
                   onPressed: _quoting ? null : _load,
                   child: const Text('Reload checkout'),
@@ -655,10 +813,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               children: [
                 const Text(
                   'Order summary',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 12),
                 ...(_quote!['items'] as List).map((entry) {
@@ -687,11 +842,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   _quote!['shipping_fee'],
                 ),
                 const Divider(),
-                _amountRow(
-                  'Total',
-                  _quote!['total_amount'],
-                  total: true,
-                ),
+                _amountRow('Total', _quote!['total_amount'], total: true),
               ],
             ),
           ),
@@ -708,10 +859,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
 
         FilledButton(
-          onPressed: _placing ||
-              _quoting ||
-              _loading ||
-              _quote == null
+          onPressed: _placing || _quoting || _loading || _quote == null
               ? null
               : _placeOrder,
           style: FilledButton.styleFrom(
@@ -735,14 +883,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         Text(
           _paymentMethod == 'cash'
               ? 'Your pickup order will be confirmed. '
-              'Payment remains pending until the clinic receives cash.'
+                    'Payment remains pending until the clinic receives cash.'
               : 'Your order will be pending payment. '
-              'Complete online payment within 15 minutes.',
+                    'Complete online payment within 15 minutes.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.black54,
-            fontSize: 13,
-          ),
+          style: const TextStyle(color: Colors.black54, fontSize: 13),
         ),
       ],
     );

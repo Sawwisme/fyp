@@ -19,10 +19,11 @@ def report(date_from: date | None=None,date_to: date | None=None,
            payment_source: str | None=Query(None,max_length=30),
            shipping_method: str | None=Query(None,max_length=20),
            medication: str | None=Query(None,max_length=100),
+           include_details: bool=False,
            user: User=Depends(require_roles('clinic_administrator','veterinarian')),
            db: Session=Depends(get_db)):
     return build_report(db,user,date_from,date_to,report_type,status,veterinarian_id,
-                        payment_method,payment_source,shipping_method,medication)
+                        payment_method,payment_source,shipping_method,medication,include_details)
 
 
 @router.get('/filters')

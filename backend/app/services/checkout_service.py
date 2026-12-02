@@ -28,6 +28,9 @@ from app.services.delivery_fee_service import calculate_delivery_fee
 
 def _settings_response(clinic: Clinic):
     return ShopSettingsResponse(
+        local_delivery_enabled=clinic.shop_local_delivery_enabled,
+        courier_enabled=clinic.shop_courier_enabled,
+        courier_zone_fees=clinic.shop_courier_zone_fees or {},
         clinic_id=clinic.clinic_id,
         clinic_name=clinic.clinic_name,
         pickup_enabled=clinic.shop_pickup_enabled,
@@ -41,6 +44,9 @@ def _settings_response(clinic: Clinic):
         pickup_address=clinic.address,
         version=clinic.shop_version,
         delivery_states=list(clinic.shop_delivery_states or []),
+        distance_pricing_enabled=clinic.shop_distance_pricing_enabled,
+        nearby_radius_km=clinic.shop_nearby_radius_km,
+        max_delivery_radius_km=clinic.shop_max_delivery_radius_km,
     )
 
 
@@ -97,6 +103,42 @@ def update_shop_settings(
                 "Save the clinic address in your profile "
                 "before enabling pickup.",
             )
+
+        if data.local_delivery_enabled is not None:
+            clinic.shop_local_delivery_enabled = data.local_delivery_enabled
+            clinic.shop_courier_enabled = data.courier_enabled
+            clinic.shop_courier_zone_fees = {
+                zone: format(amount, '.2f')
+                for zone, amount in data.courier_zone_fees.items()
+            }
+
+        if data.distance_pricing_enabled:
+            from math import isfinite
+
+            latitude = clinic.latitude
+            longitude = clinic.longitude
+
+            if (
+                latitude is None
+                or longitude is None
+                or not isfinite(float(latitude))
+                or not isfinite(float(longitude))
+                or not -90 <= float(latitude) <= 90
+                or not -180 <= float(longitude) <= 180
+            ):
+                raise HTTPException(
+                    422,
+                    "Save valid clinic map coordinates before "
+                    "enabling distance-based delivery.",
+                )
+
+        clinic.shop_distance_pricing_enabled = (
+            data.distance_pricing_enabled
+        )
+        clinic.shop_nearby_radius_km = data.nearby_radius_km
+        clinic.shop_max_delivery_radius_km = (
+            data.max_delivery_radius_km
+        )
 
         clinic.shop_pickup_enabled = data.pickup_enabled
         clinic.shop_delivery_enabled = data.delivery_enabled
@@ -240,14 +282,13 @@ def get_checkout_quote(
                 "Choose clinic pickup if available.",
             )
 
-        validate_delivery_destination(
-            clinic,
-            data.delivery_state,
-        )
         
         fee = calculate_delivery_fee(
             clinic,
             data.delivery_state,
+            data.delivery_latitude,
+            data.delivery_longitude,
+            delivery_mode=data.delivery_mode,
         )
         pickup_address = None
 
@@ -260,6 +301,7 @@ def get_checkout_quote(
         )
 
     return CheckoutQuoteResponse(
+        delivery_mode=data.delivery_mode if data.shipping_method == "delivery" else None,
         clinic_id=clinic_id,
         clinic_name=clinic.clinic_name,
         cart_version=cart.version,

@@ -16,12 +16,10 @@ class ShopOrderDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<ShopOrderDetailsScreen> createState() =>
-      _ShopOrderDetailsScreenState();
+  State<ShopOrderDetailsScreen> createState() => _ShopOrderDetailsScreenState();
 }
 
-class _ShopOrderDetailsScreenState
-    extends State<ShopOrderDetailsScreen>
+class _ShopOrderDetailsScreenState extends State<ShopOrderDetailsScreen>
     with WidgetsBindingObserver {
   static const _green = Color(0xFF2549C7);
 
@@ -51,8 +49,7 @@ class _ShopOrderDetailsScreenState
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed ||
-        !_awaitingPaymentReturn) {
+    if (state != AppLifecycleState.resumed || !_awaitingPaymentReturn) {
       return;
     }
 
@@ -66,9 +63,7 @@ class _ShopOrderDetailsScreenState
 
   String _money(dynamic value) {
     final amount = num.tryParse(value?.toString() ?? '');
-    return amount == null
-        ? '—'
-        : 'RM ${amount.toStringAsFixed(2)}';
+    return amount == null ? '—' : 'RM ${amount.toStringAsFixed(2)}';
   }
 
   String _date(dynamic value) {
@@ -86,9 +81,11 @@ class _ShopOrderDetailsScreenState
     final text = value?.toString() ?? 'Unknown';
     return text
         .split('_')
-        .map((word) => word.isEmpty
-        ? word
-        : '${word[0].toUpperCase()}${word.substring(1)}')
+        .map(
+          (word) => word.isEmpty
+              ? word
+              : '${word[0].toUpperCase()}${word.substring(1)}',
+        )
         .join(' ');
   }
 
@@ -105,7 +102,8 @@ class _ShopOrderDetailsScreenState
       if (!mounted) return;
 
       final wasPending = _order?['payment_status'] == 'pending';
-      final nowPaid = order['payment_status'] == 'paid' &&
+      final nowPaid =
+          order['payment_status'] == 'paid' &&
           {
             'paid',
             'processing',
@@ -153,7 +151,13 @@ class _ShopOrderDetailsScreenState
   }
 
   Future<void> _pay() async {
-    if (_openingPayment || _checkingPayment || _loading || _cancelling || _order?['payment_method'] != 'online_banking' || _order?['order_status'] != 'pending_payment' || _order?['payment_status'] != 'pending') {
+    if (_openingPayment ||
+        _checkingPayment ||
+        _loading ||
+        _cancelling ||
+        _order?['payment_method'] != 'online_banking' ||
+        _order?['order_status'] != 'pending_payment' ||
+        _order?['payment_status'] != 'pending') {
       return;
     }
 
@@ -163,15 +167,11 @@ class _ShopOrderDetailsScreenState
     });
 
     try {
-      final checkout = await widget.service.openStripeCheckout(
-        widget.orderId,
-      );
+      final checkout = await widget.service.openStripeCheckout(widget.orderId);
 
       if (!mounted) return;
 
-      final uri = Uri.tryParse(
-        checkout['checkout_url']?.toString() ?? '',
-      );
+      final uri = Uri.tryParse(checkout['checkout_url']?.toString() ?? '');
 
       if (checkout['order_id'] != widget.orderId ||
           uri == null ||
@@ -183,10 +183,7 @@ class _ShopOrderDetailsScreenState
 
       _awaitingPaymentReturn = true;
 
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
 
       if (!opened) {
         throw Exception('Cannot open the payment page on this device.');
@@ -195,7 +192,7 @@ class _ShopOrderDetailsScreenState
       if (mounted) {
         setState(() {
           _paymentMessage =
-          'Complete payment in your browser, then return here. '
+              'Complete payment in your browser, then return here. '
               'Your order updates after payment is verified.';
         });
       }
@@ -205,7 +202,7 @@ class _ShopOrderDetailsScreenState
       if (mounted) {
         setState(() {
           _paymentMessage =
-          '$error\n'
+              '$error\n'
               'Refresh the order before trying again. '
               'Pay now reuses the same saved payment request.';
         });
@@ -225,19 +222,14 @@ class _ShopOrderDetailsScreenState
   }
 
   Future<void> _openReceipt() async {
-    if (_loading ||
-        _cancelling ||
-        _openingPayment ||
-        _checkingPayment) {
+    if (_loading || _cancelling || _openingPayment || _checkingPayment) {
       return;
     }
 
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ShopReceiptScreen(
-          service: widget.service,
-          orderId: widget.orderId,
-        ),
+        builder: (_) =>
+            ShopReceiptScreen(service: widget.service, orderId: widget.orderId),
       ),
     );
   }
@@ -282,18 +274,18 @@ class _ShopOrderDetailsScreenState
 
       final paidAndAccepted =
           _order?['payment_status'] == 'paid' &&
-              {
-                'paid',
-                'processing',
-                'ready_for_pickup',
-                'shipped',
-                'completed',
-              }.contains(_order?['order_status']);
+          {
+            'paid',
+            'processing',
+            'ready_for_pickup',
+            'shipped',
+            'completed',
+          }.contains(_order?['order_status']);
 
       setState(() {
         if (_error != null) {
           _paymentMessage =
-          'Could not check payment confirmation. '
+              'Could not check payment confirmation. '
               'Use Refresh order to try again.';
         } else if (paidAndAccepted) {
           _paymentMessage = null;
@@ -301,7 +293,7 @@ class _ShopOrderDetailsScreenState
           _paymentMessage = 'The order status has been updated.';
         } else {
           _paymentMessage =
-          'Payment is not confirmed yet. '
+              'Payment is not confirmed yet. '
               'If you completed payment, refresh again shortly.';
         }
       });
@@ -359,9 +351,7 @@ class _ShopOrderDetailsScreenState
     if (failure != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Cancellation could not be confirmed: $failure',
-          ),
+          content: Text('Cancellation could not be confirmed: $failure'),
         ),
       );
     }
@@ -416,10 +406,7 @@ class _ShopOrderDetailsScreenState
             children: [
               Text(_error ?? 'Order unavailable.'),
               const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _load,
-                child: const Text('Try again'),
-              ),
+              OutlinedButton(onPressed: _load, child: const Text('Try again')),
             ],
           ),
         ),
@@ -430,7 +417,8 @@ class _ShopOrderDetailsScreenState
     final pending = order['order_status'] == 'pending_payment';
     final cash = order['payment_method'] == 'cash';
 
-    final canCancel = order['payment_status'] == 'pending' &&
+    final canCancel =
+        order['payment_status'] == 'pending' &&
         (pending || (cash && order['order_status'] == 'confirmed'));
     final busy = _loading || _cancelling || _openingPayment || _checkingPayment;
 
@@ -449,19 +437,13 @@ class _ShopOrderDetailsScreenState
         _panel([
           Text(
             order['clinic_name'].toString(),
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           Text('Order #${order['order_id']}'),
           const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 7,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
               color: const Color(0xFFE8F3EB),
               borderRadius: BorderRadius.circular(8),
@@ -477,7 +459,13 @@ class _ShopOrderDetailsScreenState
           const SizedBox(height: 12),
           Text(
             'Payment method: '
-                '${cash ? 'Cash at clinic pickup' : order['payment_method'] == 'card' ? 'Card' : order['payment_status'] == 'pending' ? 'Online payment (Card or FPX)' : 'FPX online banking'}',
+            '${cash
+                ? 'Cash at clinic pickup'
+                : order['payment_method'] == 'card'
+                ? 'Card'
+                : order['payment_status'] == 'pending'
+                ? 'Online payment (Card or FPX)'
+                : 'FPX online banking'}',
           ),
           Text('Payment: ${_label(order['payment_status'])}'),
           Text('Placed: ${_date(order['order_date'])}'),
@@ -491,23 +479,20 @@ class _ShopOrderDetailsScreenState
             const SizedBox(height: 12),
             const Text(
               'Pay the clinic when collecting your order. '
-                  'Staff will confirm payment after receiving your cash.',
-              style: TextStyle(
-                color: Colors.black54,
-                height: 1.5,
-              ),
+              'Staff will confirm payment after receiving your cash.',
+              style: TextStyle(color: Colors.black54, height: 1.5),
             ),
           ],
           if (pending) ...[
             const SizedBox(height: 12),
             Text(
               'Payment deadline: '
-                  '${_date(order['payment_expires_at'])}',
+              '${_date(order['payment_expires_at'])}',
             ),
             const SizedBox(height: 8),
             const Text(
               'Complete payment before the deadline. '
-                  'Return here afterward to check confirmation.',
+              'Return here afterward to check confirmation.',
               style: TextStyle(color: Colors.black54),
             ),
           ],
@@ -516,11 +501,12 @@ class _ShopOrderDetailsScreenState
           Text(
             order['shipping_method'] == 'pickup'
                 ? 'Clinic pickup'
+                : order['delivery_mode'] == 'local'
+                ? 'Local delivery'
+                : order['delivery_mode'] == 'courier'
+                ? 'Courier delivery'
                 : 'Delivery',
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           Text(order['recipient_name'].toString()),
@@ -531,7 +517,7 @@ class _ShopOrderDetailsScreenState
             const SizedBox(height: 6),
             Text(
               'Destination state: '
-                  '${order['delivery_state'] ?? 'Not recorded'}',
+              '${order['delivery_state'] ?? 'Not recorded'}',
             ),
           ],
           if ((order['owner_note']?.toString() ?? '').isNotEmpty) ...[
@@ -542,10 +528,7 @@ class _ShopOrderDetailsScreenState
         _panel([
           const Text(
             'Order summary',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 14),
           ...(order['items'] as List).map((entry) {
@@ -573,8 +556,7 @@ class _ShopOrderDetailsScreenState
           const Divider(),
           _amount('Total', order['total_amount'], total: true),
         ]),
-        if (order['payment_status'] != 'paid' &&
-            _paymentMessage != null) ...[
+        if (order['payment_status'] != 'paid' && _paymentMessage != null) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -657,37 +639,34 @@ class _ShopOrderDetailsScreenState
           const SizedBox(height: 12),
         ],
 
-        if ({
-          'paid',
-          'refunded',
-        }.contains(order['payment_status'])) ...[
+        if ({'paid', 'refunded'}.contains(order['payment_status'])) ...[
           OutlinedButton.icon(
             onPressed: busy || _error != null
                 ? null
                 : () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => ShopRefundsScreen(
-                    service: widget.service,
-                    orderId: widget.orderId,
-                  ),
-                ),
-              );
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => ShopRefundsScreen(
+                          service: widget.service,
+                          orderId: widget.orderId,
+                        ),
+                      ),
+                    );
 
-              if (mounted) {
-                await _load();
-              }
-            },
+                    if (mounted) {
+                      await _load();
+                    }
+                  },
             icon: const Icon(Icons.assignment_return_outlined),
             label: const Text('Refunds'),
             style: OutlinedButton.styleFrom(
-            foregroundColor: _green,
-            minimumSize: const Size.fromHeight(48),
-            side: const BorderSide(color: Color(0xFFCCD8F0)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              foregroundColor: _green,
+              minimumSize: const Size.fromHeight(48),
+              side: const BorderSide(color: Color(0xFFCCD8F0)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-          ),
           ),
           const SizedBox(height: 12),
         ],
@@ -699,9 +678,7 @@ class _ShopOrderDetailsScreenState
               foregroundColor: Colors.red.shade700,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            child: Text(
-              _cancelling ? 'Cancelling…' : 'Cancel order',
-            ),
+            child: Text(_cancelling ? 'Cancelling…' : 'Cancel order'),
           ),
       ],
     );
@@ -718,7 +695,8 @@ class _ShopOrderDetailsScreenState
           actions: [
             IconButton(
               tooltip: 'Refresh order',
-              onPressed: _loading || _cancelling || _openingPayment || _checkingPayment
+              onPressed:
+                  _loading || _cancelling || _openingPayment || _checkingPayment
                   ? null
                   : _load,
               icon: const Icon(Icons.refresh),

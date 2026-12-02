@@ -57,11 +57,19 @@ from app.dental_assessment_worker import run_worker as run_dental_assessment_wor
 from app.routers.ai_assessment_reviews import router as ai_assessment_reviews_router
 from app.routers.chatbot import router as chatbot_router
 
+from app.stripe_reconciliation_worker import run_worker as run_stripe_reconciliation_worker
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     stop_event = Event()
 
     workers = [
+        Thread(
+            target=run_stripe_reconciliation_worker,
+            args=(stop_event,),
+            name='shop-payment-reconciliation',
+            daemon=True,
+        ),
         Thread(
             target=run_worker,
             args=(stop_event,),

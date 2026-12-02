@@ -32,6 +32,13 @@ from app.services.delivery_fee_service import calculate_delivery_fee
 
 def _fingerprint(clinic_id: int, data: ShopOrderCreate) -> str:
     payload = data.model_dump(mode="json")
+    if data.shipping_method == 'pickup' or data.delivery_mode is None:
+        payload.pop('delivery_mode', None)
+
+    # Preserve existing checkout fingerprints when no pin was supplied.
+    for key in ("delivery_latitude", "delivery_longitude"):
+        if data.shipping_method == "pickup" or payload.get(key) is None:
+            payload.pop(key, None)
 
     # Keep old requests without a destination state replayable.
     if data.shipping_method == "pickup" or data.delivery_state is None:
@@ -72,11 +79,14 @@ def build_order_response(db: Session, order: Order):
     )
 
     return ShopOrderResponse(
+        delivery_mode=order.delivery_mode,
         order_id=order.order_id,
         checkout_key=order.checkout_key,
         version=order.version,
         clinic_id=order.clinic_id,
         clinic_name=order.clinic.clinic_name,
+        delivery_latitude=order.delivery_latitude,
+        delivery_longitude=order.delivery_longitude,
         order_status=order.order_status,
         payment_method=(
             payment.payment_method
@@ -293,15 +303,14 @@ def create_order(
                     "Choose clinic pickup if available.",
                 )
 
-            validate_delivery_destination(
-                clinic,
-                data.delivery_state,
-            )
 
             address = data.delivery_address
             shipping_fee = calculate_delivery_fee(
                 clinic,
                 data.delivery_state,
+                data.delivery_latitude,
+                data.delivery_longitude,
+                delivery_mode=data.delivery_mode,
             )
 
         total = subtotal + shipping_fee
@@ -323,6 +332,7 @@ def create_order(
         now = datetime.now(timezone.utc).replace(tzinfo=None)
 
         order = Order(
+            delivery_mode=data.delivery_mode if data.shipping_method == "delivery" else None,
             clinic_id=clinic_id,
             pet_owner_id=owner.pet_owner_id,
             created_by_user_id=current_user.user_id,
@@ -332,6 +342,16 @@ def create_order(
             recipient_phone=data.recipient_phone,
             owner_note=data.owner_note or None,
             shipping_address=address,
+            delivery_latitude=(
+                data.delivery_latitude
+                if data.shipping_method == "delivery"
+                else None
+            ),
+            delivery_longitude=(
+                data.delivery_longitude
+                if data.shipping_method == "delivery"
+                else None
+            ),
             shipping_method=data.shipping_method,
             delivery_state=(
                 data.delivery_state

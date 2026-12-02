@@ -51,9 +51,12 @@ class Order(Base):
         String(50),
         nullable=True,
     )
+    delivery_mode = Column(String(20), nullable=True)
     shipping_method = Column(String(50), nullable=False)
     subtotal = Column(Numeric(10, 2), nullable=False)
     shipping_fee = Column(Numeric(10, 2), nullable=False)
+    delivery_latitude = Column(Numeric(9, 6), nullable=True)
+    delivery_longitude = Column(Numeric(9, 6), nullable=True)
     total_amount = Column(Numeric(10, 2), nullable=False)
     order_status = Column(String(30), nullable=False)
     clinic_id = Column(

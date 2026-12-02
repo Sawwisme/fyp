@@ -99,11 +99,33 @@ class Clinic(Base):
         nullable=True,
     )
     
+    shop_local_delivery_enabled = Column(Boolean, nullable=False, server_default=text("0"))
+    shop_courier_enabled = Column(Boolean, nullable=False, server_default=text("0"))
+    shop_courier_zone_fees = Column(JSON, nullable=True)
+
     shop_version = Column(
         Integer,
         nullable=False,
         default=1,
         server_default=text("1"),
+    )
+
+    shop_distance_pricing_enabled = Column(
+        Boolean,
+        nullable=False,
+        server_default=text("0"),
+    )
+
+    shop_nearby_radius_km = Column(
+        Numeric(7, 2),
+        nullable=False,
+        server_default=text("10.00"),
+    )
+
+    shop_max_delivery_radius_km = Column(
+        Numeric(7, 2),
+        nullable=False,
+        server_default=text("30.00"),
     )
 
     booking_deposit_amount = Column(

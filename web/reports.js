@@ -48,6 +48,8 @@
     let version = 0;
     let data = null;
     let exportRows = [];
+    let generatedQuery = null;
+    let exportingCsv = false;
 
     const node = (tag, text, cls) => {
         const e = document.createElement(tag);
@@ -1153,6 +1155,7 @@
             }
 
             data = report;
+            generatedQuery = query.toString();
             render(report);
 
             get('report-results').hidden = false;
@@ -1170,23 +1173,39 @@
         }
     }
 
-    function csv() {
-        if (!data) {
-            return;
-        }
+    async function csv() {
+        if (!data || !generatedQuery || exportingCsv) return;
 
-        const rows = [
-            [title()],
-            ['Clinic', data.clinic_name],
-            ['From', data.date_from],
-            ['To', data.date_to],
-            ['Filters', filterDescription(data)],
-            ['Prepared by', data.prepared_by],
-            ['Generated at (UTC)', data.generated_at],
-            ...exportRows,
-            [],
-            ['Notes', get('report-definition').textContent]
-        ];
+        const snapshot = data;
+        const query = new URLSearchParams(generatedQuery);
+        query.set('include_details', 'true');
+        exportingCsv = true;
+        get('report-export').disabled = true;
+
+        try {
+            const detailed = await request(`/reports?${query}`);
+            if (data !== snapshot) return;
+
+            if (!Array.isArray(detailed.detail_sections)) {
+                throw new Error('Detailed export is unavailable. Reload the report.');
+            }
+
+            const rows = [
+                [title()],
+                ['Clinic', detailed.clinic_name],
+                ['From', detailed.date_from],
+                ['To', detailed.date_to],
+                ['Filters', filterDescription(detailed)],
+                ['Prepared by', detailed.prepared_by],
+                ['Export generated at (UTC)', detailed.generated_at],
+                ['Note', 'Current records matching the generated report filters. Date/time headers state their timezone.']
+            ];
+
+            for (const section of detailed.detail_sections) {
+                rows.push([], [section.title], section.headers);
+                rows.push(...section.rows);
+                if (!section.rows.length) rows.push(['No matching records']);
+            }
 
         const escape = value => {
             let text = String(value ?? '');
@@ -1210,13 +1229,21 @@
         const a = node('a');
 
         a.href = url;
-        a.download = `vetdental-${data.report_type}-${data.date_from}-${data.date_to}.csv`;
+        a.download = `vetdental-${snapshot.report_type}-${snapshot.date_from}-${snapshot.date_to}.csv`;
 
         document.body.appendChild(a);
         a.click();
         a.remove();
 
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            if (data === snapshot) {
+                get('report-message').textContent = error.message;
+            }
+        } finally {
+            exportingCsv = false;
+            get('report-export').disabled = !data;
+        }
     }
 
     get('report-filters').addEventListener('submit', event => {

@@ -1321,7 +1321,7 @@
                     </span>
                 </label>
 
-                                <fieldset id="shop-delivery-coverage">
+                                <fieldset id="shop-delivery-coverage" hidden style="display:none">
                     <legend>Delivery destination states</legend>
                     <p>
                         Select the states your clinic delivers to.
@@ -1331,6 +1331,32 @@
                     <div id="shop-delivery-states"></div>
                 </fieldset>
 
+                <fieldset>
+                    <legend>Courier delivery</legend>
+                    <label><input id="shop-courier-enabled" type="checkbox"> Enable courier delivery</label>
+                    <p>Select supported zones and enter a fee per order. The local delivery radius does not apply.</p>
+                    <div id="shop-courier-zones"></div>
+                </fieldset>
+                <label class="shop-distance-toggle">
+                    <input id="shop-distance-pricing" type="checkbox">
+                    Enable local delivery (straight-line distance)
+                </label>
+                <p>State selections restrict delivery coverage. With distance pricing enabled,
+                   fees depend on the confirmed map pin, not the state.</p>
+                <div class="staff-form-grid">
+                    <div>
+                        <label for="shop-nearby-radius">Nearby radius (km)</label>
+                        <input id="shop-nearby-radius" type="number" min="0.01"
+                               max="1000" step="0.01">
+                    </div>
+                    <div>
+                        <label for="shop-max-radius">Maximum delivery radius (km)</label>
+                        <input id="shop-max-radius" type="number" min="0.01"
+                               max="1000" step="0.01">
+                    </div>
+                </div>
+                <p>Destinations beyond the maximum radius cannot use delivery.
+                   Distance is measured in a straight line, not along roads.</p>
                 <div class="shop-delivery-fee">
                     <label for="shop-delivery-fee">
                         Within clinic state (RM)
@@ -1426,12 +1452,73 @@
         deliveryStateInputs.set(state, checkbox);
     }
 
+    const courierZones = [
+        ['peninsular', 'Peninsular Malaysia'],
+        ['sabah_sarawak', 'Sabah and Sarawak'],
+        ['labuan', 'Labuan']
+    ];
+    const courierInputs = new Map();
+    for (const [zone, title] of courierZones) {
+        const row = document.createElement('div');
+        row.className = 'staff-form-grid';
+        const label = document.createElement('label');
+        const enabled = document.createElement('input');
+        enabled.type = 'checkbox';
+        enabled.style.width = 'auto';
+        label.append(enabled, document.createTextNode(title));
+        const priceLabel = document.createElement('label');
+        priceLabel.textContent = 'Fee per order (RM)';
+        const fee = document.createElement('input');
+        fee.type = 'number'; fee.min = '0'; fee.max = '99999999.99'; fee.step = '0.01';
+        fee.value = '0.00';
+        priceLabel.appendChild(fee);
+        row.append(label, priceLabel);
+        get('shop-courier-zones').appendChild(row);
+        enabled.addEventListener('change', shopSettingsControls);
+        courierInputs.set(zone, {enabled, fee});
+    }
+    get('shop-courier-enabled').addEventListener('change', shopSettingsControls);
+    get('shop-delivery').closest('label').hidden = true;
+    get('shop-delivery').closest('label').style.display = 'none';
+
     let shopSettingsData = null;
     let shopSettingsLoading = false;
     let shopSettingsUncertain = false;
     let shopSettingsVersion = 0;
 
+    function updateDistanceFields() {
+        const distance = get('shop-distance-pricing').checked;
+        for (const id of ['shop-nearby-radius', 'shop-max-radius']) {
+            get(id).disabled = !distance;
+            get(id).required = distance;
+        }
+        get('shop-other-state-delivery-fee').disabled = !get('shop-delivery').checked;
+        get('shop-other-state-delivery-fee').required = get('shop-delivery').checked;
+        shopSettingsDialog.querySelector('label[for="shop-delivery-fee"]').textContent =
+            distance ? 'Nearby-zone fee (RM)' : 'Within clinic state (RM)';
+        shopSettingsDialog.querySelector('label[for="shop-other-state-delivery-fee"]').textContent =
+            distance ? 'Outer-zone fee (RM)' : 'Other supported states (RM)';
+        get('shop-delivery-fee').parentElement.querySelector('small').textContent =
+            distance ? 'Per order within the nearby radius. Enter 0 for free delivery.'
+                : 'Per order within the clinic state.';
+        get('shop-other-state-delivery-fee').parentElement.querySelector('small').textContent =
+            distance ? 'Per order beyond the nearby radius, up to the maximum radius.'
+                : 'Per order to other selected states.';
+    }
+    get('shop-distance-pricing').addEventListener('change', shopSettingsControls);
+
     function shopSettingsControls() {
+        get('shop-delivery').checked = get('shop-distance-pricing').checked || get('shop-courier-enabled').checked;
+        for (const {enabled, fee} of courierInputs.values()) {
+            enabled.disabled = !get('shop-courier-enabled').checked;
+            fee.disabled = !get('shop-courier-enabled').checked || !enabled.checked;
+            fee.required = get('shop-courier-enabled').checked && enabled.checked;
+        }
+        for (const id of ['shop-delivery-fee', 'shop-other-state-delivery-fee']) {
+            get(id).parentElement.hidden = !get('shop-distance-pricing').checked;
+        }
+
+        updateDistanceFields();
         get('shop-settings-fields').disabled =
             saving || shopSettingsLoading || !shopSettingsData ||
             shopSettingsUncertain;
@@ -1474,6 +1561,15 @@
 
             get('shop-pickup').checked = data.pickup_enabled;
             get('shop-delivery').checked = data.delivery_enabled;
+            get('shop-distance-pricing').checked = data.local_delivery_enabled === true;
+            get('shop-courier-enabled').checked = data.courier_enabled === true;
+            for (const [zone, inputs] of courierInputs) {
+                const fees = data.courier_zone_fees || {};
+                inputs.enabled.checked = Object.hasOwn(fees, zone);
+                inputs.fee.value = fees[zone] ?? '0.00';
+            }
+            get('shop-nearby-radius').value = data.nearby_radius_km ?? '10.00';
+            get('shop-max-radius').value = data.max_delivery_radius_km ?? '30.00';
             get('shop-delivery-fee').value = data.delivery_fee;
             get('shop-other-state-delivery-fee').value =
                 data.other_state_delivery_fee ?? data.delivery_fee;
@@ -1562,9 +1658,18 @@
             .filter(([, checkbox]) => checkbox.checked)
             .map(([state]) => state);
 
-        if (delivery && deliveryStates.length === 0) {
+        const distancePricing = get('shop-distance-pricing').checked;
+        const nearbyRadius = get('shop-nearby-radius').value;
+        const maximumRadius = get('shop-max-radius').value;
+        if (distancePricing && (
+            !nearbyRadius.trim() || !maximumRadius.trim() ||
+            !Number.isFinite(Number(nearbyRadius)) ||
+            !Number.isFinite(Number(maximumRadius)) ||
+            Number(nearbyRadius) <= 0 || Number(maximumRadius) > 1000 ||
+            Number(maximumRadius) < Number(nearbyRadius)
+        )) {
             get('shop-settings-message').textContent =
-                'Select at least one delivery destination state.';
+                'Enter valid radii: maximum must be at least the nearby radius, up to 1000 km.';
             return;
         }
 
@@ -1573,7 +1678,7 @@
             get('shop-other-state-delivery-fee').value;
 
         if (
-            delivery &&
+            distancePricing &&
             (
                 withinStateFee.trim() === '' ||
                 otherStateFee.trim() === '' ||
@@ -1588,8 +1693,29 @@
             return;
         }
 
+        const courierEnabled = get('shop-courier-enabled').checked;
+        const courierFees = {};
+        for (const [zone, {enabled, fee}] of courierInputs) {
+            if (!courierEnabled || !enabled.checked) continue;
+            if (!fee.value.trim() || !Number.isFinite(Number(fee.value)) || Number(fee.value) < 0) {
+                get('shop-settings-message').textContent = 'Enter valid courier zone fees.';
+                return;
+            }
+            courierFees[zone] = fee.value;
+        }
+        if (courierEnabled && Object.keys(courierFees).length === 0) {
+            get('shop-settings-message').textContent = 'Select at least one courier zone.';
+            return;
+        }
+
         const body = {
             expected_version: shopSettingsData.version,
+            local_delivery_enabled: distancePricing,
+            courier_enabled: courierEnabled,
+            courier_zone_fees: courierFees,
+            distance_pricing_enabled: distancePricing,
+            nearby_radius_km: distancePricing ? nearbyRadius : shopSettingsData.nearby_radius_km ?? '10.00',
+            max_delivery_radius_km: distancePricing ? maximumRadius : shopSettingsData.max_delivery_radius_km ?? '30.00',
             pickup_enabled: pickup,
             delivery_enabled: delivery,
             delivery_states: deliveryStates,

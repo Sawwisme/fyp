@@ -18,9 +18,7 @@ class CheckoutService {
   }
 
   Future<Map<String, dynamic>> getSettings(int clinicId) async {
-    return _readMap(
-      await api.get('/shop/clinics/$clinicId/settings'),
-    );
+    return _readMap(await api.get('/shop/clinics/$clinicId/settings'));
   }
 
   Future<Map<String, dynamic>> getQuote({
@@ -29,18 +27,23 @@ class CheckoutService {
     required String shippingMethod,
     List<int>? selectedProductIds,
     String? deliveryState,
+    String? deliveryMode,
+    double? deliveryLatitude,
+    double? deliveryLongitude,
   }) async {
     return _readMap(
-      await api.post(
-        '/shop/clinics/$clinicId/checkout-quote',
-        {
-          'expected_cart_version': cartVersion,
-          'shipping_method': shippingMethod,
-          'selected_product_ids': ?selectedProductIds,
-          if (shippingMethod == 'delivery')
-            'delivery_state': deliveryState,
+      await api.post('/shop/clinics/$clinicId/checkout-quote', {
+        'expected_cart_version': cartVersion,
+        'shipping_method': shippingMethod,
+        'selected_product_ids': ?selectedProductIds,
+        if (shippingMethod == 'delivery') 'delivery_state': deliveryState,
+        if (shippingMethod == 'delivery' && deliveryMode != null)
+          'delivery_mode': deliveryMode,
+        if (shippingMethod == 'delivery' && deliveryLatitude != null) ...{
+          'delivery_latitude': deliveryLatitude,
+          'delivery_longitude': deliveryLongitude,
         },
-      ),
+      }),
     );
   }
 
@@ -49,10 +52,7 @@ class CheckoutService {
     required Map<String, dynamic> payload,
   }) async {
     final order = _readMap(
-      await api.post(
-        '/shop/clinics/$clinicId/orders',
-        payload,
-      ),
+      await api.post('/shop/clinics/$clinicId/orders', payload),
     );
 
     CartService.notifyChanged();
@@ -60,18 +60,14 @@ class CheckoutService {
   }
 
   Future<Map<String, dynamic>> getOrder(int orderId) async {
-    return _readMap(
-      await api.get('/shop/orders/$orderId'),
-    );
+    return _readMap(await api.get('/shop/orders/$orderId'));
   }
 
-  Future<Map<String, dynamic>> getOrderByCheckoutKey(
-      String checkoutKey,
-      ) async {
+  Future<Map<String, dynamic>> getOrderByCheckoutKey(String checkoutKey) async {
     return _readMap(
       await api.get(
         '/shop/orders/by-checkout-key/'
-            '${Uri.encodeComponent(checkoutKey)}',
+        '${Uri.encodeComponent(checkoutKey)}',
       ),
     );
   }
@@ -80,9 +76,7 @@ class CheckoutService {
     int offset = 0,
     int limit = 20,
   }) async {
-    final data = await api.get(
-      '/shop/orders?offset=$offset&limit=$limit',
-    );
+    final data = await api.get('/shop/orders?offset=$offset&limit=$limit');
 
     if (data is! List) {
       throw const ApiException('Invalid orders response.');
@@ -98,29 +92,17 @@ class CheckoutService {
   }
 
   Future<Map<String, dynamic>> cancelOrder(int orderId) async {
-    return _readMap(
-      await api.post(
-        '/shop/orders/$orderId/cancel',
-        {},
-      ),
-    );
+    return _readMap(await api.post('/shop/orders/$orderId/cancel', {}));
   }
 
   Future<Map<String, dynamic>> openStripeCheckout(int orderId) async {
     return _readMap(
-      await api.post(
-        '/shop/payments/stripe/orders/$orderId/checkout',
-        {},
-      ),
+      await api.post('/shop/payments/stripe/orders/$orderId/checkout', {}),
     );
   }
 
-  Future<List<Map<String, dynamic>>> getOrderRefunds(
-      int orderId,
-      ) async {
-    final data = await api.get(
-      '/shop/orders/$orderId/refunds',
-    );
+  Future<List<Map<String, dynamic>>> getOrderRefunds(int orderId) async {
+    final data = await api.get('/shop/orders/$orderId/refunds');
 
     if (data is! List) {
       throw const ApiException('Invalid refund response.');
@@ -140,10 +122,7 @@ class CheckoutService {
     required String reason,
   }) async {
     return _readMap(
-      await api.post(
-        '/shop/orders/$orderId/refunds',
-        {'reason': reason},
-      ),
+      await api.post('/shop/orders/$orderId/refunds', {'reason': reason}),
     );
   }
 }

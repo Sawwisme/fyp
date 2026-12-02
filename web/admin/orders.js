@@ -211,7 +211,8 @@
                     row,
                     order.shipping_method === 'pickup'
                         ? 'Clinic pickup'
-                        : 'Delivery'
+                        : order.delivery_mode === 'local' ? 'Local delivery'
+                    : order.delivery_mode === 'courier' ? 'Courier delivery' : 'Delivery'
                 );
                 cell(row, money(order.total_amount));
                 const paymentCell = cell(row, '');
@@ -1163,7 +1164,8 @@
             const recipient = detailCard(
                 order.shipping_method === 'pickup'
                     ? 'Clinic pickup'
-                    : 'Delivery'
+                    : order.delivery_mode === 'local' ? 'Local delivery'
+                    : order.delivery_mode === 'courier' ? 'Courier delivery' : 'Delivery'
             );
 
             detailLine(recipient, 'Recipient', order.recipient_name);
