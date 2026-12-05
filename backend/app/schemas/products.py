@@ -184,3 +184,11 @@ class ProductCategoryCreate(BaseModel):
         if isinstance(value, str):
             return " ".join(value.split())
         return value
+
+class ProductVersionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_version: int = Field(ge=1, le=2147483647, strict=True)
+
+
+class ProductStatusUpdate(ProductVersionRequest):
+    status: Literal["active", "inactive"]

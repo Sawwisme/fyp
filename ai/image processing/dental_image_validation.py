@@ -82,11 +82,26 @@ def load_image(image_path):
 
 def validate_pet_dental_content(input_image, dental_validator_model):
     if dental_validator_model is None:
-        return (None, 'Dental content validation skipped because the validator model has not been trained yet.')
+        return (
+            None, 
+            'Dental content validation skipped because the validator model has not been trained yet.'
+            )
+    
     prediction = dental_validator_model.predict(input_image, verbose=0)
     score = float(np.squeeze(prediction))
+
     if not np.isfinite(score) or not 0 <= score <= 1:
-        raise ValueError('Invalid dental validation score.')
+        raise ValueError(
+            'Invalid dental validation score.'
+            )
+    
     if score < DENTAL_CONTENT_THRESHOLD:
-        return (False, f'The uploaded image does not appear to contain a suitable cat or dog dental region (dental confidence={score:.4f}).')
-    return (True, f'Pet dental image detected (confidence={score:.4f}).')
+        return (
+            False, 
+            f'The uploaded image does not appear to contain a suitable cat or dog dental region (dental confidence={score:.4f}).'
+            )
+    
+    return (
+        True, 
+        f'Pet dental image detected (confidence={score:.4f}).'
+        )

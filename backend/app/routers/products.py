@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 from fastapi import (
     APIRouter,
@@ -15,6 +16,8 @@ from app.database import get_db
 from app.dependencies import require_roles
 from app.models import User
 from app.schemas.products import (
+    ProductVersionRequest,
+    ProductStatusUpdate,
     ProductCategoryResponse,
     ProductCreate,
     ProductResponse,
@@ -127,6 +130,31 @@ def get_product_summary(
         db,
         current_user,
     )
+
+@router.get('/stock-history/options')
+def stock_history_options(
+    current_user: User = Depends(require_roles('clinic_administrator')),
+    db: Session = Depends(get_db),
+):
+    return product_service.stock_history_options(db, current_user)
+
+
+@router.get('/stock-history')
+def stock_history_overview(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    q: str = Query(default='', max_length=100),
+    product_id: int | None = Query(default=None, ge=1, le=2147483647),
+    movement_type: str | None = Query(default=None, max_length=30),
+    actor: str | None = Query(default=None, max_length=20),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(require_roles('clinic_administrator')),
+    db: Session = Depends(get_db),
+):
+    return product_service.stock_history_overview(
+        db,current_user,date_from,date_to,q,product_id,movement_type,actor,offset,limit)
+
 
 @router.put(
     "/{product_id}",
@@ -261,3 +289,24 @@ def delete_category(
     return product_category_service.manage_category(
         db, current_user, category_id
     )
+
+@router.patch("/{product_id}/status")
+def change_product_status(
+    data: ProductStatusUpdate,
+    product_id: int = Path(ge=1, le=2147483647),
+    current_user: User = Depends(require_roles("clinic_administrator")),
+    db: Session = Depends(get_db),
+):
+    return product_service.change_product_status(db, current_user, product_id, data)
+
+
+@router.delete("/{product_id}")
+def delete_unused_product(
+    data: ProductVersionRequest,
+    product_id: int = Path(ge=1, le=2147483647),
+    current_user: User = Depends(require_roles("clinic_administrator")),
+    db: Session = Depends(get_db),
+):
+    return product_service.delete_unused_product(db, current_user, product_id, data)
+
+

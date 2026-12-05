@@ -419,3 +419,54 @@ def confirm_cash_refund(
     except Exception:
         db.rollback()
         raise
+
+
+def list_clinic_refund_overview(db, current_user, date_from=None, date_to=None,
+                               q='', status=None, offset=0, limit=20):
+    from sqlalchemy import func, case, or_
+    from app.services.report_service import period
+    statuses = {'pending','approved','processing','requires_action','succeeded','failed','rejected'}
+    admin = get_admin_record(db,current_user)
+    start,end,utc_start,utc_end = period(date_from,date_to)
+    if status and status not in statuses:
+        raise HTTPException(422,'Select a valid refund status.')
+    statement = (select(Refund,Order.order_id,Order.recipient_name,User.full_name,
+                         Payment.payment_method,Payment.payment_status)
+        .select_from(Refund)
+        .join(Transaction,Transaction.transaction_id==Refund.transaction_id)
+        .join(Order,Order.order_id==Transaction.order_id)
+        .outerjoin(User,User.user_id==Refund.requested_by)
+        .outerjoin(Payment,Payment.payment_id==Transaction.payment_id)
+        .where(Order.clinic_id==admin.clinic_id,Order.checkout_key.is_not(None),
+               Refund.requested_at>=utc_start,Refund.requested_at<utc_end))
+    if status:
+        statement=statement.where(Refund.status==status)
+    if q and q.strip():
+        value=q.strip()
+        pattern='%'+value.replace('!','!!').replace('%','!%').replace('_','!_')+'%'
+        clauses=[User.full_name.ilike(pattern,escape='!'),Order.recipient_name.ilike(pattern,escape='!'),
+                 Refund.reason.ilike(pattern,escape='!')]
+        number=value.lstrip('#')
+        if number.isascii() and number.isdigit() and len(number)<=10 and 1<=int(number)<=2147483647:
+            clauses += [Refund.refund_id==int(number),Order.order_id==int(number)]
+        statement=statement.where(or_(*clauses))
+    filtered=statement.with_only_columns(Refund.refund_id,Refund.status,
+                                         Refund.refund_amount.label('amount')).subquery()
+    totals=db.execute(select(func.count().label('total'),
+        func.coalesce(func.sum(case((filtered.c.status=='pending',1),else_=0)),0).label('pending'),
+        func.coalesce(func.sum(case((filtered.c.status.in_(['approved','processing','requires_action']),1),else_=0)),0).label('processing'),
+        func.coalesce(func.sum(case((filtered.c.status=='succeeded',filtered.c.amount),else_=0)),0).label('refunded'))).one()
+    records=db.execute(statement.order_by(Refund.requested_at.desc(),Refund.refund_id.desc())
+                       .offset(offset).limit(limit+1)).all()
+    def timestamp(value):
+        return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+    items=[dict(refund_id=r.refund_id,order_id=oid,customer_name=name or recipient or 'Unavailable customer',
+        recipient_name=recipient,refund_amount=r.refund_amount,reason=r.reason,status=r.status,
+        requested_at=timestamp(r.requested_at),processed_at=timestamp(r.processed_at),
+        payment_method=method or 'unavailable',payment_status=payment_status or 'unavailable',
+        stock_review_pending=r.status=='succeeded' and r.stock_reviewed_at is None)
+        for r,oid,recipient,name,method,payment_status in records[:limit]]
+    return dict(items=items,total=int(totals.total),offset=offset,limit=limit,
+        has_more=len(records)>limit,date_from=start,date_to=end,
+        summary=dict(total=int(totals.total),pending=int(totals.pending),
+                     processing=int(totals.processing),refunded_amount=str(totals.refunded)))

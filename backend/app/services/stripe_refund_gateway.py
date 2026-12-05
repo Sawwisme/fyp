@@ -106,7 +106,7 @@ def resolve_stripe_refund(refund, payment, order) -> dict:
 
             if (
                 not isinstance(remote_id, str)
-                or not remote_id.startswith("re_")
+                or not remote_id.startswith(("re_", "pyr_"))
                 or len(remote_id) > 100
             ):
                 raise HTTPException(
@@ -118,7 +118,7 @@ def resolve_stripe_refund(refund, payment, order) -> dict:
 
         elif (
             not isinstance(remote_id, str)
-            or not remote_id.startswith("re_")
+            or not remote_id.startswith(("re_", "pyr_"))
             or len(remote_id) > 100
         ):
             raise HTTPException(

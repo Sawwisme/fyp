@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -51,6 +52,21 @@ def list_orders(
         offset=offset,
         limit=limit,
     )
+
+
+@router.get('/refunds')
+def clinic_refund_overview(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    q: str = Query(default='',max_length=100),
+    status: str | None = Query(default=None,max_length=30),
+    offset: int = Query(default=0,ge=0),
+    limit: int = Query(default=20,ge=1,le=100),
+    current_user: User = Depends(require_roles('clinic_administrator')),
+    db: Session = Depends(get_db),
+):
+    return clinic_refund_service.list_clinic_refund_overview(
+        db,current_user,date_from,date_to,q,status,offset,limit)
 
 
 @router.get(

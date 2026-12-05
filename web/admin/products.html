@@ -9,16 +9,17 @@
     <link rel="stylesheet" href="/web/styles.css?v=cobalt-components-2">
     <link rel="stylesheet" href="/web/admin/dashboard.css?v=cobalt-components-2">
     <link rel="stylesheet" href="/web/admin/layout.css?v=cobalt-components-2">
-    <link rel="stylesheet" href="/web/admin/products.css?v=cobalt-components-2">
+    <link rel="stylesheet" href="/web/admin/products.css?v=stock-overview-1">
 
     <script src="/web/admin/layout.js" defer></script>
-    <script src="/web/admin/products.js?v=pagination-1" defer></script>
+    <script src="/web/admin/products.js?v=compact-menu-2" defer></script>
     <link rel="stylesheet" href="/web/cobalt.css?v=cobalt-components-2">
     <link rel="stylesheet" href="/web/workspace-design.css?v=1">
     <link rel="stylesheet" href="/web/workspace-polish.css?v=1">
     <script src="/web/sidebar-controls.js?v=4" defer></script>
     <link rel="stylesheet" href="/web/sidebar-motion.css?v=4">
     <link rel="stylesheet" href="/web/staff-pagination.css?v=2">
+    <script src="/web/admin/stock_history_overview.js?v=1" defer></script>
 </head>
 
 <body>
@@ -42,7 +43,7 @@
                     <div>
                         <h1>Products</h1>
                         <p class="subtitle">
-                            Manage your clinic’s dental care products.
+                            Manage your catalogue and track inventory movements.
                         </p>
                     </div>
                     <div class="product-heading-actions">
@@ -83,7 +84,11 @@
 
                 <p id="product-summary-message" class="muted" role="status"></p>
 
-                <section class="panel products-panel">
+                <div class="product-section-tabs" role="tablist" aria-label="Product management">
+                    <button id="product-catalogue-tab" type="button" role="tab" aria-selected="true" aria-controls="product-catalogue-panel">Product catalogue</button>
+                    <button id="product-history-tab" type="button" role="tab" aria-selected="false" aria-controls="stock-overview-panel" tabindex="-1">Stock history</button>
+                </div>
+                <section id="product-catalogue-panel" class="panel products-panel" role="tabpanel" aria-labelledby="product-catalogue-tab">
                     <h2>Clinic catalogue</h2>
 
                     <div class="product-filters">
@@ -137,6 +142,35 @@
                         <button id="product-next" type="button" class="secondary compact-button" disabled>
                             Next
                         </button>
+                    </div>
+                </section>
+                <section id="stock-overview-panel" class="panel products-panel" role="tabpanel" aria-labelledby="product-history-tab" hidden>
+                    <div class="products-heading"><div><h2>Stock history</h2><p class="muted">Inventory movements across your clinic, including archived products.</p></div>
+                    <button id="stock-overview-refresh" type="button" class="secondary compact-button">Refresh</button></div>
+                    <form id="stock-overview-filters" class="stock-overview-filters">
+                        <label>Search product<input id="stock-overview-search" type="search" maxlength="100" placeholder="Product name"></label>
+                        <label>Product<select id="stock-overview-product"><option value="">All products</option></select></label>
+                        <label>Movement<select id="stock-overview-type"><option value="">All movements</option></select></label>
+                        <label>From<input id="stock-overview-from" type="date" required></label>
+                        <label>To<input id="stock-overview-to" type="date" required></label>
+                        <label>Recorded by<select id="stock-overview-actor"><option value="">All staff / system</option></select></label>
+                        <div class="stock-overview-filter-actions"><button id="stock-overview-apply" type="submit" class="product-primary">Apply filters</button></div>
+                    </form>
+                    <div class="staff-summary stock-overview-summary">
+                        <div><span>Movements</span><strong id="stock-overview-count">—</strong></div>
+                        <div><span>Units added</span><strong id="stock-overview-added">—</strong></div>
+                        <div><span>Units removed</span><strong id="stock-overview-removed">—</strong></div>
+                        <div><span>Net movement</span><strong id="stock-overview-net">—</strong></div>
+                    </div>
+                    <p id="stock-overview-message" role="status" aria-live="polite"></p>
+                    <div class="product-table-wrap"><table class="stock-overview-table">
+                        <thead><tr><th>Date / time (MYT)</th><th>Product / category</th><th>Movement</th><th>Change</th><th>Before → after</th><th>Reason</th><th>Recorded by</th><th>Order</th></tr></thead>
+                        <tbody id="stock-overview-rows"></tbody>
+                    </table></div>
+                    <div class="staff-pagination product-pagination" aria-label="Stock history pagination">
+                        <button id="stock-overview-previous" type="button" class="secondary compact-button" disabled>Previous</button>
+                        <span id="stock-overview-page"></span>
+                        <button id="stock-overview-next" type="button" class="secondary compact-button" disabled>Next</button>
                     </div>
                 </section>
             </main>

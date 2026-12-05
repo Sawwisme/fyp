@@ -9,16 +9,17 @@
     <link rel="stylesheet" href="/web/styles.css?v=cobalt-components-2">
     <link rel="stylesheet" href="/web/admin/dashboard.css?v=cobalt-components-2">
     <link rel="stylesheet" href="/web/admin/layout.css?v=cobalt-components-2">
-    <link rel="stylesheet" href="/web/admin/orders.css?v=cobalt-components-2">
+    <link rel="stylesheet" href="/web/admin/orders.css?v=refund-overview-1">
 
     <script src="/web/admin/layout.js" defer></script>
-    <script src="/web/admin/orders.js" defer></script>
+    <script src="/web/admin/orders.js?v=refund-overview-1" defer></script>
     <link rel="stylesheet" href="/web/cobalt.css?v=cobalt-components-2">
     <link rel="stylesheet" href="/web/workspace-design.css?v=1">
     <link rel="stylesheet" href="/web/workspace-polish.css?v=1">
     <script src="/web/sidebar-controls.js?v=4" defer></script>
     <link rel="stylesheet" href="/web/sidebar-motion.css?v=4">
     <link rel="stylesheet" href="/web/staff-pagination.css?v=2">
+    <script src="/web/admin/refunds_overview.js?v=1" defer></script>
 </head>
 
 <body>
@@ -38,10 +39,14 @@
             <main class="main-content">
                 <h1>Orders</h1>
                 <p class="subtitle">
-                    Review your clinic’s pickup and delivery orders.
+                    Manage your clinic’s orders and refund requests.
                 </p>
 
-                <section class="panel">
+                <div class="orders-section-tabs" role="tablist" aria-label="Order management">
+                    <button id="orders-list-tab" type="button" role="tab" aria-selected="true" aria-controls="orders-list-panel">Orders</button>
+                    <button id="orders-refunds-tab" type="button" role="tab" aria-selected="false" aria-controls="refunds-overview-panel" tabindex="-1">Refunds</button>
+                </div>
+                <section id="orders-list-panel" class="panel" role="tabpanel" aria-labelledby="orders-list-tab">
                     <form id="orders-filters" class="orders-filters">
                         <div>
                             <label for="orders-search">Search</label>
@@ -111,6 +116,35 @@
                         <button id="orders-next" class="secondary" type="button" disabled>
                             Next
                         </button>
+                    </div>
+                </section>
+                <section id="refunds-overview-panel" class="panel" role="tabpanel" aria-labelledby="orders-refunds-tab" hidden>
+                    <div class="refunds-overview-heading"><div><h2>Refund requests</h2><p>Review and manage shop refunds across your clinic.</p></div>
+                    <button id="refunds-overview-refresh" type="button" class="secondary compact-button">Refresh</button></div>
+                    <form id="refunds-overview-filters" class="refunds-overview-filters">
+                        <label>Search<input id="refunds-overview-search" type="search" maxlength="100" placeholder="Refund / order number, customer or reason"></label>
+                        <label>Status<select id="refunds-overview-status"><option value="">All statuses</option>
+                            <option value="pending">Awaiting review</option><option value="approved">Approved</option><option value="processing">Processing</option>
+                            <option value="requires_action">Action required</option><option value="succeeded">Succeeded</option><option value="failed">Failed</option><option value="rejected">Rejected</option>
+                        </select></label>
+                        <label>From<input id="refunds-overview-from" type="date" required></label>
+                        <label>To<input id="refunds-overview-to" type="date" required></label>
+                        <div><button id="refunds-overview-apply" type="submit" class="orders-primary">Apply filters</button></div>
+                    </form>
+                    <div class="refunds-overview-summary">
+                        <div><span>Refund requests</span><strong id="refunds-overview-total">—</strong></div>
+                        <div><span>Awaiting review</span><strong id="refunds-overview-pending">—</strong></div>
+                        <div><span>In progress</span><strong id="refunds-overview-processing">—</strong></div>
+                        <div><span>Successfully refunded</span><strong id="refunds-overview-amount">—</strong></div>
+                    </div>
+                    <p id="refunds-overview-message" role="status" aria-live="polite"></p>
+                    <div class="orders-table-wrap"><table class="orders-table refunds-overview-table"><thead><tr>
+                        <th>Refund / order</th><th>Requested (MYT)</th><th>Customer</th><th>Amount</th><th>Reason</th><th>Status</th><th>Action</th>
+                    </tr></thead><tbody id="refunds-overview-rows"></tbody></table></div>
+                    <div class="staff-pagination orders-pagination" aria-label="Refund pagination">
+                        <button id="refunds-overview-previous" type="button" class="secondary compact-button" disabled>Previous</button>
+                        <span id="refunds-overview-page"></span>
+                        <button id="refunds-overview-next" type="button" class="secondary compact-button" disabled>Next</button>
                     </div>
                 </section>
             </main>

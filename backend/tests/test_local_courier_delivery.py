@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
@@ -10,6 +11,9 @@ from app.schemas.checkout import ShopSettingsUpdate, CheckoutQuoteRequest
 
 class LocalCourierDeliveryTests(unittest.TestCase):
     def setUp(self):
+        # Pricing tests use synthetic coordinates. Real polygon validation has its own tests.
+        self.pin_validation = patch('app.services.delivery_state_service.validate_pin_state')
+        self.pin_validation.start()
         self.clinic = SimpleNamespace(
             shop_local_delivery_enabled=True, shop_courier_enabled=True,
             shop_courier_zone_fees={'peninsular': '12.00', 'sabah_sarawak': '25.00'},
@@ -18,6 +22,9 @@ class LocalCourierDeliveryTests(unittest.TestCase):
             shop_nearby_radius_km=10, shop_max_delivery_radius_km=30,
             shop_delivery_fee=Decimal('5'), shop_other_state_delivery_fee=Decimal('9'),
             shop_delivery_states=['Pulau Pinang'], state='Pulau Pinang')
+
+    def tearDown(self):
+        self.pin_validation.stop()
 
     def fee(self, mode, state='Pulau Pinang', lat=None, lon=None):
         return calculate_delivery_fee(self.clinic, state, lat, lon, delivery_mode=mode)

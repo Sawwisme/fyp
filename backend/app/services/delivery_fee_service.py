@@ -65,6 +65,9 @@ def calculate_delivery_fee(
     destination_longitude=None,
     delivery_mode=None,
 ):
+    from app.services.delivery_state_service import validate_pin_state
+    validate_pin_state(destination_latitude, destination_longitude, destination_state)
+
     local_enabled = getattr(clinic, 'shop_local_delivery_enabled', False)
     courier_enabled = getattr(clinic, 'shop_courier_enabled', False)
 

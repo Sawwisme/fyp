@@ -143,6 +143,9 @@ app = FastAPI(
 )
 
 
+from app.routers.delivery_location import router as delivery_location_router
+app.include_router(delivery_location_router)
+
 app.include_router(auth_router)
 app.include_router(pets_router)
 app.include_router(reports_router)

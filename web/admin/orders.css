@@ -168,13 +168,13 @@
     padding: 10px 0;
 }
 
-.order-item> :first-child {
+.order-item > :first-child {
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
-.order-item> :last-child,
-.order-total> :last-child {
+.order-item > :last-child,
+.order-total > :last-child {
     flex-shrink: 0;
 }
 
@@ -209,7 +209,7 @@
     gap: 12px;
 }
 
-.order-fulfilment-form>label {
+.order-fulfilment-form > label {
     font-size: 13px;
     font-weight: 600;
 }
@@ -236,7 +236,7 @@
     background: #f1f6f2;
 }
 
-.order-confirmation input[type="checkbox"] {
+.order-confirmation input[type='checkbox'] {
     flex: 0 0 18px;
     width: 18px;
     height: 18px;
@@ -395,5 +395,245 @@
     .refund-stock-row {
         grid-template-columns: 1fr;
         gap: 12px;
+    }
+}
+
+/* Clinic refund overview */
+.orders-section-tabs {
+    display: flex;
+    gap: 6px;
+    width: fit-content;
+    margin: 20px 0;
+    padding: 5px;
+    border: 1px solid #dce5f4;
+    border-radius: 12px;
+    background: #edf3ff;
+}
+
+.orders-section-tabs button {
+    width: auto;
+    min-height: 40px;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748b;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.orders-section-tabs button[aria-selected='true'] {
+    color: #2549c7;
+    background: #fff;
+    box-shadow: 0 2px 6px #2549c714;
+}
+
+.orders-section-tabs button:focus-visible {
+    outline: 3px solid #adc4ff;
+    outline-offset: 2px;
+}
+
+#refunds-overview-panel[hidden],
+#orders-list-panel[hidden] {
+    display: none !important;
+}
+
+.refunds-overview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.refunds-overview-heading h2 {
+    margin: 0;
+    font-size: 19px;
+}
+
+.refunds-overview-heading p {
+    margin: 7px 0 0;
+    color: #7c8da5;
+    font-size: 12px;
+}
+
+.refunds-overview-heading > button {
+    width: auto;
+}
+
+.refunds-overview-filters {
+    display: grid;
+    grid-template-columns: 2fr 1.1fr 1fr 1fr;
+    gap: 14px;
+}
+
+.refunds-overview-filters label {
+    display: grid;
+    gap: 7px;
+    color: #52647f;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.refunds-overview-filters input,
+.refunds-overview-filters select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+    border: 1px solid #d8e2f2;
+    border-radius: 9px;
+    background: #f8faff;
+    color: #243650;
+    font: inherit;
+    font-size: 13px;
+}
+
+.refunds-overview-filters > div {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.refunds-overview-filters button {
+    width: auto;
+}
+
+.refunds-overview-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 22px 0 14px;
+}
+
+.refunds-overview-summary > div {
+    padding: 17px;
+    border: 1px solid #e0e7f4;
+    border-radius: 12px;
+    background: #f8faff;
+}
+
+.refunds-overview-summary span {
+    display: block;
+    color: #6c7f99;
+    font-size: 12px;
+}
+
+.refunds-overview-summary strong {
+    display: block;
+    margin-top: 8px;
+    color: #243650;
+    font-size: 24px;
+}
+
+#refunds-overview-message {
+    margin: 14px 0;
+    color: #71839b;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.refunds-overview-table {
+    min-width: 1050px;
+}
+
+.refunds-overview-table td {
+    vertical-align: top;
+}
+
+.refunds-overview-table td small {
+    display: block;
+    margin-top: 6px;
+    color: #8492a7;
+    font-size: 11px;
+}
+
+.refunds-overview-table button {
+    width: auto;
+    white-space: nowrap;
+}
+
+.refunds-overview-reason {
+    min-width: 150px;
+    max-width: 270px;
+}
+
+.refunds-overview-reason > div {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.refund-overview-badge {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: #edf2fb;
+    color: #52647f;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.refund-overview-badge.status-pending,
+.refund-overview-badge.status-requires_action {
+    background: #fff4d9;
+    color: #996500;
+}
+
+.refund-overview-badge.status-processing,
+.refund-overview-badge.status-approved {
+    background: #eaf0ff;
+    color: #2549c7;
+}
+
+.refund-overview-badge.status-succeeded {
+    background: #e5f4ec;
+    color: #18764c;
+}
+
+.refund-overview-badge.status-failed,
+.refund-overview-badge.status-rejected {
+    background: #fff0f0;
+    color: #b43c50;
+}
+
+.refunds-overview-empty {
+    text-align: center !important;
+    padding: 32px !important;
+    color: #7b8ca4;
+}
+
+.order-refund-card:focus {
+    outline: 2px solid #a5bcff;
+    outline-offset: 4px;
+}
+
+@media (max-width: 850px) {
+    .refunds-overview-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .refunds-overview-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .refunds-overview-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .orders-section-tabs {
+        width: auto;
+    }
+
+    .orders-section-tabs button {
+        flex: 1;
     }
 }

@@ -479,3 +479,147 @@ def list_product_stock_history(
         .offset(offset)
         .limit(limit)
     ).all()
+
+def _lock_product_action(db, current_user, product_id, expected_version):
+    administrator = get_admin_record(db, current_user)
+    clinic = db.scalar(select(Clinic).where(
+        Clinic.clinic_id == administrator.clinic_id,
+        Clinic.status == "active").with_for_update())
+    if clinic is None:
+        raise HTTPException(403, "Your clinic is unavailable.")
+    product = db.scalar(select(Product).where(
+        Product.product_id == product_id,
+        Product.clinic_id == clinic.clinic_id)
+        .execution_options(populate_existing=True).with_for_update())
+    if product is None:
+        raise HTTPException(404, "Product not found.")
+    if product.version != expected_version:
+        raise HTTPException(409, "This product changed. Reload the catalogue before continuing.")
+    return product
+
+
+def change_product_status(db, current_user, product_id, data):
+    try:
+        product = _lock_product_action(db, current_user, product_id, data.expected_version)
+        if data.status == "active" and product.status != "active":
+            reject_duplicate_product(db, product.clinic_id, product.category_id,
+                                     product.product_name, exclude_product_id=product.product_id)
+        if product.status != data.status:
+            product.status = data.status
+            product.version += 1
+            product.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        result = dict(product_id=product.product_id, status=product.status, version=product.version)
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
+def product_has_links(db, product_id):
+    # Check every declared FK, including carts and clinical recommendations.
+    # No cascade deletion and no removal of history to make a product deletable.
+    for table in sorted(Product.metadata.tables.values(), key=lambda table: table.name):
+        for column in table.columns:
+            if any(fk.target_fullname == "products.product_id" for fk in column.foreign_keys):
+                found = db.execute(select(column).where(column == product_id).limit(1)).first()
+                if found is not None:
+                    return True
+    return False
+
+
+def delete_unused_product(db, current_user, product_id, data):
+    from sqlalchemy.exc import IntegrityError
+    try:
+        product = _lock_product_action(db, current_user, product_id, data.expected_version)
+        if product.stock_quantity != 0:
+            raise HTTPException(409, "Only products with zero stock can be permanently deleted. Archive this product instead.")
+        if product_has_links(db, product_id):
+            raise HTTPException(409, "This product has linked records or stock history. Archive it instead.")
+        db.delete(product)
+        db.flush()
+        db.commit()
+        return dict(deleted=True, product_id=product_id)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "This product is in use. Reload the catalogue or archive it instead.") from None
+    except Exception:
+        db.rollback()
+        raise
+
+
+
+def stock_history_options(db, current_user):
+    administrator = get_admin_record(db, current_user)
+    products = db.execute(select(Product.product_id, Product.product_name)
+        .where(Product.clinic_id == administrator.clinic_id)
+        .order_by(Product.product_name, Product.product_id)).all()
+    scope = select(Product.product_id).where(Product.clinic_id == administrator.clinic_id)
+    actors = db.execute(select(User.user_id, User.full_name)
+        .join(ProductStockMovement, ProductStockMovement.created_by_user_id == User.user_id)
+        .where(ProductStockMovement.product_id.in_(scope))
+        .distinct().order_by(User.full_name, User.user_id)).all()
+    types = list(db.scalars(select(ProductStockMovement.movement_type)
+        .where(ProductStockMovement.product_id.in_(scope))
+        .distinct().order_by(ProductStockMovement.movement_type)))
+    return dict(products=[dict(id=id, name=name) for id,name in products],
+                actors=[dict(id=id, name=name) for id,name in actors], movement_types=types)
+
+
+def stock_history_overview(db, current_user, date_from=None, date_to=None,
+                           q='', product_id=None, movement_type=None, actor=None,
+                           offset=0, limit=20):
+    from app.services.report_service import period
+    administrator = get_admin_record(db, current_user)
+    start, end, utc_start, utc_end = period(date_from, date_to)
+    statement = (select(ProductStockMovement, Product.product_name,
+                         ProductCategory.category_name, User.full_name)
+        .select_from(ProductStockMovement)
+        .join(Product, Product.product_id == ProductStockMovement.product_id)
+        .join(ProductCategory, ProductCategory.category_id == Product.category_id)
+        .outerjoin(User, User.user_id == ProductStockMovement.created_by_user_id)
+        .where(Product.clinic_id == administrator.clinic_id,
+               ProductStockMovement.created_at >= utc_start,
+               ProductStockMovement.created_at < utc_end))
+    if product_id is not None:
+        # Prevent another clinic's product identifier from being used as a filter.
+        exists = db.scalar(select(Product.product_id).where(
+            Product.product_id == product_id, Product.clinic_id == administrator.clinic_id))
+        if exists is None:
+            raise HTTPException(404, 'Product not found in your clinic.')
+        statement = statement.where(ProductStockMovement.product_id == product_id)
+    if q and q.strip():
+        pattern = '%' + q.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+        statement = statement.where(Product.product_name.ilike(pattern, escape='!'))
+    if movement_type:
+        statement = statement.where(ProductStockMovement.movement_type == movement_type)
+    if actor == 'system':
+        statement = statement.where(ProductStockMovement.created_by_user_id.is_(None))
+    elif actor:
+        if not actor.isascii() or not actor.isdigit() or not 1 <= int(actor) <= 2147483647:
+            raise HTTPException(422, 'Select a valid recorded-by filter.')
+        statement = statement.where(ProductStockMovement.created_by_user_id == int(actor))
+    filtered = statement.with_only_columns(
+        ProductStockMovement.movement_id, ProductStockMovement.quantity_change).subquery()
+    totals = db.execute(select(func.count().label('movements'),
+        func.coalesce(func.sum(case((filtered.c.quantity_change > 0, filtered.c.quantity_change), else_=0)),0).label('added'),
+        func.coalesce(func.sum(case((filtered.c.quantity_change < 0, -filtered.c.quantity_change), else_=0)),0).label('removed'),
+        func.coalesce(func.sum(filtered.c.quantity_change),0).label('net'))).one()
+    records = db.execute(statement.order_by(ProductStockMovement.created_at.desc(),
+        ProductStockMovement.movement_id.desc()).offset(offset).limit(limit+1)).all()
+    items = []
+    for movement, name, category, full_name in records[:limit]:
+        created = movement.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        items.append(dict(movement_id=movement.movement_id, product_id=movement.product_id,
+            product_name=name, category_name=category, created_at=created,
+            movement_type=movement.movement_type, quantity_change=movement.quantity_change,
+            quantity_before=movement.quantity_before, quantity_after=movement.quantity_after,
+            reason=movement.reason, created_by_user_id=movement.created_by_user_id,
+            actor_name=full_name or ('System' if movement.created_by_user_id is None else 'Unavailable user'),
+            reference_order_id=movement.reference_order_id))
+    return dict(date_from=start,date_to=end,items=items,total=int(totals.movements),
+                offset=offset,limit=limit,has_more=len(records)>limit,
+                summary=dict(movements=int(totals.movements),units_added=int(totals.added),
+                             units_removed=int(totals.removed),net_change=int(totals.net)))

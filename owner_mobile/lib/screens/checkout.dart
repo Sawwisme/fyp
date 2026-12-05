@@ -107,6 +107,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   LatLng? _deliveryLocation;
   String? _confirmedLocationAddress;
+  bool _detectingState = false;
+  bool _stateWasDetected = false;
+  String? _stateDetectionMessage;
+  int _stateDetectionRequest = 0;
 
   bool get _usesDistancePricing =>
       _deliveryMode == 'local' ||
@@ -118,6 +122,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   void _invalidateDeliveryPin() {
     _quoteRequest++;
+    _stateDetectionRequest++;
+    _detectingState = false;
+    if (_stateWasDetected) _deliveryState = null;
+    _stateWasDetected = false;
+    _stateDetectionMessage = null;
     _deliveryLocation = null;
     _confirmedLocationAddress = null;
     _quote = null;
@@ -127,10 +136,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _chooseDeliveryLocation() async {
-    if (_placing || _quoting || _pendingOrder != null) return;
-
+    if (_placing || _quoting || _detectingState || _pendingOrder != null) {
+      return;
+    }
     final address = _addressController.text.trim();
-
     if (address.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -139,31 +148,100 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       );
       return;
     }
-
     final result = await Navigator.of(context).push<LatLng>(
       MaterialPageRoute(
         builder: (_) => DeliveryLocationPicker(
-          // Initial viewing position only; never a confirmed destination.
           initialCenter: _deliveryLocation ?? const LatLng(4.2105, 101.9758),
           selectedLocation: _deliveryLocation,
         ),
       ),
     );
-
-    if (!mounted || result == null) return;
-
-    // Do not retain a pin for an address changed during selection.
-    if (_addressController.text.trim() != address) return;
-
+    if (!mounted ||
+        result == null ||
+        _addressController.text.trim() != address) {
+      return;
+    }
+    final request = ++_stateDetectionRequest;
     setState(() {
+      _quoteRequest++;
+      _quote = null;
+      _deliveryState = null;
+      _stateWasDetected = false;
       _deliveryLocation = result;
       _confirmedLocationAddress = address;
+      _detectingState = true;
+      _stateDetectionMessage = 'Detecting destination state…';
     });
-    if (_method == 'delivery') await _loadQuote('delivery');
+    try {
+      final response = await widget.service.detectDeliveryState(
+        latitude: result.latitude,
+        longitude: result.longitude,
+      );
+      if (!mounted ||
+          request != _stateDetectionRequest ||
+          _addressController.text.trim() != address) {
+        return;
+      }
+      final state = response['state'];
+      if (state is! String || !_states.contains(state)) {
+        setState(
+          () => _stateDetectionMessage =
+              'State could not be identified reliably. Select it manually above.',
+        );
+      } else {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Confirm destination state'),
+            content: Text(
+              'Detected from your map pin: $state.\n\n'
+              'Does this match your delivery address?\n$address\n\n'
+              'This is a state suggestion; it does not verify the street address.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Select manually'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text('Use $state'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted ||
+            request != _stateDetectionRequest ||
+            _addressController.text.trim() != address) {
+          return;
+        }
+        setState(() {
+          _deliveryState = confirmed == true ? state : null;
+          _stateWasDetected = confirmed == true;
+          _stateDetectionMessage = confirmed == true
+              ? 'Confirmed state: $state (from map pin).'
+              : 'Select the destination state manually above.';
+        });
+      }
+    } catch (_) {
+      if (!mounted || request != _stateDetectionRequest) return;
+      setState(
+        () => _stateDetectionMessage =
+            'State detection is unavailable. Select the destination state manually above.',
+      );
+    } finally {
+      if (mounted && request == _stateDetectionRequest) {
+        setState(() => _detectingState = false);
+        if (_method == 'delivery') await _loadQuote('delivery');
+      }
+    }
   }
 
   Future<void> _placeOrder() async {
-    if (_placing || _quoting || _loading || _quote == null) return;
+    if (_placing || _quoting || _detectingState || _loading || _quote == null) {
+      return;
+    }
 
     if (_pendingOrder == null) {
       if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -269,7 +347,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _paymentOptions() {
-    final locked = _placing || _quoting || _pendingOrder != null;
+    final locked =
+        _placing || _quoting || _detectingState || _pendingOrder != null;
 
     return _panel(
       Column(
@@ -322,7 +401,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _recipientForm() {
-    final locked = _placing || _pendingOrder != null;
+    final locked = _placing || _detectingState || _pendingOrder != null;
 
     return _panel(
       Form(
@@ -379,7 +458,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               TextFormField(
                 controller: _addressController,
                 onChanged: (_) {
-                  if (_deliveryLocation == null) return;
+                  if (_deliveryLocation == null && !_stateWasDetected) return;
 
                   setState(() {
                     _invalidateDeliveryPin();
@@ -404,18 +483,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 },
               ),
               const SizedBox(height: 12),
-              if (_usesDistancePricing)
-                OutlinedButton.icon(
-                  onPressed: locked || _quoting
-                      ? null
-                      : _chooseDeliveryLocation,
-                  icon: const Icon(Icons.location_on_outlined),
-                  label: Text(
-                    _deliveryLocation == null
-                        ? 'Select delivery location on map'
-                        : 'Change delivery location',
-                  ),
+              OutlinedButton.icon(
+                onPressed: locked || _quoting ? null : _chooseDeliveryLocation,
+                icon: const Icon(Icons.location_on_outlined),
+                label: Text(
+                  _deliveryLocation == null
+                      ? 'Select map pin and detect state'
+                      : 'Change delivery location',
                 ),
+              ),
+              if (_stateDetectionMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(_stateDetectionMessage!),
+              ],
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'State boundaries: geoBoundaries / © OpenStreetMap contributors (ODbL).',
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
               if (_deliveryLocation != null &&
                   _confirmedLocationAddress ==
                       _addressController.text.trim()) ...[
@@ -725,7 +812,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           child: Text('Courier delivery'),
                         ),
                     ],
-                    onChanged: _placing || _quoting || _pendingOrder != null
+                    onChanged:
+                        _placing ||
+                            _quoting ||
+                            _detectingState ||
+                            _pendingOrder != null
                         ? null
                         : (value) {
                             if (value == null) return;
@@ -763,11 +854,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     for (final state in _states)
                       DropdownMenuItem(value: state, child: Text(state)),
                   ],
-                  onChanged: _placing || _quoting || _pendingOrder != null
+                  onChanged:
+                      _placing ||
+                          _quoting ||
+                          _detectingState ||
+                          _pendingOrder != null
                       ? null
                       : (value) {
                           setState(() {
-                            _invalidateDeliveryPin();
+                            _quoteRequest++;
+                            _quote = null;
+                            _stateWasDetected = false;
+                            _stateDetectionMessage = null;
                             _deliveryState = value == null || value.isEmpty
                                 ? null
                                 : value;

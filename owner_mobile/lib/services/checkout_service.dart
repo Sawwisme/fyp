@@ -21,6 +21,19 @@ class CheckoutService {
     return _readMap(await api.get('/shop/clinics/$clinicId/settings'));
   }
 
+  Future<Map<String, dynamic>> detectDeliveryState({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        'latitude': latitude.toString(),
+        'longitude': longitude.toString(),
+      },
+    ).query;
+    return _readMap(await api.get('/delivery-location/state?$query'));
+  }
+
   Future<Map<String, dynamic>> getQuote({
     required int clinicId,
     required int cartVersion,
