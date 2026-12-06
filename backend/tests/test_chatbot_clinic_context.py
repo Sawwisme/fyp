@@ -49,6 +49,34 @@ class ClinicContextTests(unittest.TestCase):
     def reply(self, question, language='en'):
         return service.clinic_operation_reply(self.db,question,language,self.conversation)
 
+    def test_generic_open_hour_question_requests_clinic_instead_of_fallback(self):
+        result = self.reply('what is the open hour of the clinic')
+        self.assertEqual(result['intent'], 'clinic_operations')
+        self.assertIsNone(result['clinic_context'])
+        self.assertIn('Which clinic', result['reply'])
+        self.assertIn(self.clinic.clinic_name, result['reply'])
+        self.assertIn(self.other.clinic_name, result['reply'])
+
+    def test_singular_opening_hour_and_operating_variants(self):
+        for question in ['clinic opening hour', 'clinic operating time',
+                         'clinic closing time', 'clinic operation hour']:
+            with self.subTest(question=question):
+                self.assertEqual(self.reply(question)['intent'], 'clinic_operations')
+
+    def test_open_hour_uses_selected_clinic_context(self):
+        self.remember()
+        result = self.reply('what is the open hour of the clinic')
+        self.assertEqual(result['clinic_context']['clinic_id'], 1)
+        self.assertIn('09:00', result['reply'])
+        self.assertIn('18:00', result['reply'])
+
+    def test_generic_hours_questions_in_malay_and_chinese(self):
+        for question, language in [('waktu operasi klinik', 'ms'), ('诊所营业时间', 'zh')]:
+            with self.subTest(language=language):
+                result = self.reply(question, language)
+                self.assertEqual(result['intent'], 'clinic_operations')
+                self.assertIsNone(result['clinic_context'])
+
     def test_named_clinic_creates_context(self):
         result=self.reply('What are Pet Wellness clinic hours?')
         self.assertEqual(result['clinic_context'],{'clinic_id':1,'pet_id':3})

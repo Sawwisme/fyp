@@ -78,7 +78,7 @@ def serialize_customer(owner):
         ),
         "address": owner.default_address,
         "has_login_account": account is not None,
-        "pets": sorted(owner.pets, key=lambda pet: pet.pet_id),
+        "pets": sorted((pet for pet in owner.pets if not pet.is_archived), key=lambda pet: pet.pet_id),
     }
 
 

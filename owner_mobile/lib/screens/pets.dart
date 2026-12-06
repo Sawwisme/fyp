@@ -8,10 +8,7 @@ import 'pet_detail.dart';
 class PetsScreen extends StatefulWidget {
   final PetService service;
 
-  const PetsScreen({
-    super.key,
-    required this.service,
-  });
+  const PetsScreen({super.key, required this.service});
 
   @override
   State<PetsScreen> createState() => _PetsScreenState();
@@ -22,6 +19,7 @@ class _PetsScreenState extends State<PetsScreen> {
 
   final List<Map<String, dynamic>> _pets = [];
   bool _loading = false;
+  bool _archived = false;
   bool _hasMore = true;
   String? _error;
 
@@ -43,6 +41,7 @@ class _PetsScreenState extends State<PetsScreen> {
       final pets = await widget.service.getPets(
         offset: reset ? 0 : _pets.length,
         limit: _pageSize,
+        archived: _archived,
       );
 
       if (!mounted) return;
@@ -67,11 +66,9 @@ class _PetsScreenState extends State<PetsScreen> {
     }
   }
 
-    Future<void> _openRegistration() async {
+  Future<void> _openRegistration() async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => PetFormScreen(service: widget.service),
-      ),
+      MaterialPageRoute(builder: (_) => PetFormScreen(service: widget.service)),
     );
 
     if (!mounted || created != true) return;
@@ -81,10 +78,7 @@ class _PetsScreenState extends State<PetsScreen> {
   Future<void> _openDetails(int petId) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => PetDetailScreen(
-          petId: petId,
-          service: widget.service,
-        ),
+        builder: (_) => PetDetailScreen(petId: petId, service: widget.service),
       ),
     );
 
@@ -105,7 +99,7 @@ class _PetsScreenState extends State<PetsScreen> {
           ),
         ],
       ),
-        floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton(
         onPressed: _loading ? null : _openRegistration,
         tooltip: 'Register pet',
         child: const Icon(Icons.add),
@@ -116,12 +110,35 @@ class _PetsScreenState extends State<PetsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  label: Text('Active pets'),
+                  icon: Icon(Icons.pets),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Archived'),
+                  icon: Icon(Icons.archive_outlined),
+                ),
+              ],
+              selected: {_archived},
+              onSelectionChanged: _loading
+                  ? null
+                  : (selection) {
+                      setState(() {
+                        _archived = selection.first;
+                        _pets.clear();
+                      });
+                      _loadPets(reset: true);
+                    },
+            ),
+            const SizedBox(height: 16),
             if (_error != null) ...[
               Text(
                 _error!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               TextButton(
                 onPressed: _loading
@@ -131,10 +148,12 @@ class _PetsScreenState extends State<PetsScreen> {
               ),
             ],
             if (_pets.isEmpty && !_loading && _error == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
+              Padding(
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'You have no pets registered yet.',
+                  _archived
+                      ? 'No archived pets.'
+                      : 'You have no active pets registered yet.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -157,10 +176,7 @@ class _PetsScreenState extends State<PetsScreen> {
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
               ),
-            if (!_loading &&
-                _hasMore &&
-                _pets.isNotEmpty &&
-                _error == null)
+            if (!_loading && _hasMore && _pets.isNotEmpty && _error == null)
               TextButton(
                 onPressed: () => _loadPets(),
                 child: const Text('Load more'),

@@ -1,5 +1,7 @@
 from sqlalchemy import (
+    Boolean,
     Column,
+    text,
     Date,
     ForeignKey,
     Integer,
@@ -30,5 +32,7 @@ class Pet(Base):
     colour = Column(String(50), nullable=True)
     existing_dental_condition = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
+
+    is_archived = Column(Boolean, nullable=False, default=False, server_default=text("0"))
 
     owner = relationship("PetOwner", back_populates="pets")

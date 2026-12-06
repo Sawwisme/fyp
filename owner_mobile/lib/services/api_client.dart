@@ -21,15 +21,10 @@ class ApiClient {
   final TokenStorage tokenStorage;
   final http.Client _client;
 
-  ApiClient({
-    required this.tokenStorage,
-    http.Client? client,
-  }) : _client = client ?? http.Client();
+  ApiClient({required this.tokenStorage, http.Client? client})
+    : _client = client ?? http.Client();
 
-  Future<dynamic> get(
-    String path, {
-    bool authenticated = true,
-  }) {
+  Future<dynamic> get(String path, {bool authenticated = true}) {
     return _request('GET', path, authenticated: authenticated);
   }
 
@@ -38,12 +33,7 @@ class ApiClient {
     Map<String, dynamic> body, {
     bool authenticated = true,
   }) {
-    return _request(
-      'POST',
-      path,
-      body: body,
-      authenticated: authenticated,
-    );
+    return _request('POST', path, body: body, authenticated: authenticated);
   }
 
   Future<dynamic> patch(
@@ -51,25 +41,19 @@ class ApiClient {
     Map<String, dynamic> body, {
     bool authenticated = true,
   }) {
-    return _request(
-      'PATCH',
-      path,
-      body: body,
-      authenticated: authenticated,
-    );
+    return _request('PATCH', path, body: body, authenticated: authenticated);
   }
 
   Future<dynamic> put(
-      String path,
-      Map<String, dynamic> body, {
-        bool authenticated = true,
-      }) {
-    return _request(
-      'PUT',
-      path,
-      body: body,
-      authenticated: authenticated,
-    );
+    String path,
+    Map<String, dynamic> body, {
+    bool authenticated = true,
+  }) {
+    return _request('PUT', path, body: body, authenticated: authenticated);
+  }
+
+  Future<dynamic> delete(String path) {
+    return _request('DELETE', path, authenticated: true);
   }
 
   Future<dynamic> _request(
@@ -87,10 +71,7 @@ class ApiClient {
       final token = await tokenStorage.readToken();
 
       if (token == null || token.isEmpty) {
-        throw const ApiException(
-          'Please log in to continue.',
-          statusCode: 401,
-        );
+        throw const ApiException('Please log in to continue.', statusCode: 401);
       }
 
       headers['Authorization'] = 'Bearer $token';
@@ -113,6 +94,10 @@ class ApiClient {
           response = await _client
               .patch(uri, headers: headers, body: jsonEncode(body))
               .timeout(ApiConfig.timeout);
+        case 'DELETE':
+          response = await _client
+              .delete(uri, headers: headers)
+              .timeout(ApiConfig.timeout);
         case 'PUT':
           response = await _client
               .put(uri, headers: headers, body: jsonEncode(body))
@@ -121,9 +106,7 @@ class ApiClient {
           throw ArgumentError('Unsupported request method');
       }
     } on TimeoutException {
-      throw const ApiException(
-        'The request timed out. Please try again.',
-      );
+      throw const ApiException('The request timed out. Please try again.');
     } on http.ClientException {
       throw const ApiException(
         'Cannot connect to the server. Check your connection.',
@@ -174,10 +157,7 @@ class ApiClient {
     final token = await tokenStorage.readToken();
 
     if (token == null || token.isEmpty) {
-      throw const ApiException(
-        'Please log in to continue.',
-        statusCode: 401,
-      );
+      throw const ApiException('Please log in to continue.', statusCode: 401);
     }
 
     return {'Authorization': 'Bearer $token'};
@@ -225,11 +205,11 @@ class ApiClient {
   }
 
   Future<dynamic> postMultipart(
-      String path, {
-        required Map<String, String> fields,
-        required List<http.MultipartFile> files,
-        Duration timeout = const Duration(seconds: 60),
-      }) async {
+    String path, {
+    required Map<String, String> fields,
+    required List<http.MultipartFile> files,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
     final request = http.MultipartRequest(
       'POST',
       Uri.parse('${ApiConfig.baseUrl}$path'),
@@ -266,10 +246,7 @@ class ApiClient {
 
     try {
       response = await _client
-          .get(
-        Uri.parse('${ApiConfig.baseUrl}$path'),
-        headers: headers,
-      )
+          .get(Uri.parse('${ApiConfig.baseUrl}$path'), headers: headers)
           .timeout(ApiConfig.timeout);
     } on TimeoutException {
       throw const ApiException('Loading the photo timed out.');

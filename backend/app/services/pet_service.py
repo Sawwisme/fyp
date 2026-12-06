@@ -50,12 +50,13 @@ def list_pets(
     current_user: User,
     offset: int,
     limit: int,
+    archived: bool = False,
 ) -> list[Pet]:
     owner = get_owner_profile(db, current_user)
 
     query = (
         select(Pet)
-        .where(Pet.pet_owner_id == owner.pet_owner_id)
+        .where(Pet.pet_owner_id == owner.pet_owner_id, Pet.is_archived == archived)
         .order_by(Pet.pet_id)
         .offset(offset)
         .limit(limit)
@@ -68,15 +69,19 @@ def get_pet(
     db: Session,
     current_user: User,
     pet_id: int,
+    *,
+    active_only: bool = False,
+    lock: bool = False,
 ) -> Pet:
     owner = get_owner_profile(db, current_user)
 
-    pet = db.scalar(
-        select(Pet).where(
-            Pet.pet_id == pet_id,
-            Pet.pet_owner_id == owner.pet_owner_id,
-        )
+    statement = select(Pet).where(
+        Pet.pet_id == pet_id,
+        Pet.pet_owner_id == owner.pet_owner_id,
     )
+    if lock:
+        statement = statement.execution_options(populate_existing=True).with_for_update()
+    pet = db.scalar(statement)
 
     if pet is None:
         raise HTTPException(
@@ -84,7 +89,15 @@ def get_pet(
             detail="Pet not found.",
         )
 
+    if active_only:
+        require_active_pet(pet)
     return pet
+
+
+def require_active_pet(pet):
+    if pet.is_archived:
+        raise HTTPException(409, "This pet is archived. Restore the pet before starting a new booking or scan.")
+
 
 def update_pet(
     db: Session,
@@ -92,7 +105,7 @@ def update_pet(
     pet_id: int,
     data: PetUpdate,
 ) -> Pet:
-    pet = get_pet(db, current_user, pet_id)
+    pet = get_pet(db, current_user, pet_id, active_only=True, lock=True)
     changes = data.model_dump(exclude_unset=True)
 
     if not changes:

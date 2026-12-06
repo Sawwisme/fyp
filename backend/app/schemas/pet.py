@@ -45,6 +45,7 @@ class PetCreate(BaseModel):
 class PetResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    is_archived: bool = False
     pet_id: int
     pet_owner_id: int
     pet_name: str
@@ -84,3 +85,8 @@ class PetUpdate(PetCreate):
             raise ValueError("Species cannot be null")
 
         return value
+
+class PetArchiveUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    is_archived: bool

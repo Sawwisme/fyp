@@ -17,6 +17,7 @@ class FakePets extends PetService {
   Future<List<Map<String, dynamic>>> getPets({
     int offset = 0,
     int limit = 20,
+    bool archived = false,
   }) async => [
     {'pet_id': 3, 'pet_name': 'Milo'},
   ];

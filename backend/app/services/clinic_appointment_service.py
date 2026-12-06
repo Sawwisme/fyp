@@ -1,3 +1,4 @@
+from app.services.pet_service import require_active_pet
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -348,6 +349,8 @@ def create_appointment(
                 status_code=400,
                 detail="Select a pet belonging to this customer.",
             )
+
+        require_active_pet(pet)
 
         # Locking the pet also serializes booking attempts for
         # the same pet into different slots.
@@ -733,6 +736,8 @@ def reschedule_appointment(
 
         if pet is None:
             raise HTTPException(404, "Pet not found.")
+
+        require_active_pet(pet)
 
         overlapping = db.scalar(
             select(Appointment.appointment_id)

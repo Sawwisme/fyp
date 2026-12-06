@@ -17,7 +17,8 @@ DAYS = [
     ('sunday', 'ahad', '星期日', '星期天', '周日'),
 ]
 GENERIC = {'clinic', 'veterinary', 'veterinarian', 'vet', 'and', 'surgery', 'klinik', 'the', 'pets'}
-OPERATIONS = ('open', 'close', 'hours', 'operation', 'address', 'location', 'phone',
+OPERATIONS = ('open', 'opening', 'close', 'closing', 'hour', 'hours',
+    'operating', 'operation', 'operations', 'business hours', 'address', 'location', 'phone',
     'contact', 'vet', 'vets', 'delivery', 'pickup', 'pick up', 'doctor', 'buka', 'tutup', 'waktu',
     'alamat', 'lokasi', 'telefon', 'penghantaran', 'ambil', 'doktor',
     '营业', '开门', '关门', '地址', '位置', '电话', '联系', '配送', '自取', '兽医', '医生')

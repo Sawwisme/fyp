@@ -19,7 +19,7 @@ UPLOAD_DIRECTORY = (
 
 def upload_image(db, current_user, pet_id, upload):
     # An owner may upload only for their own pet.
-    get_pet(db, current_user, pet_id)
+    get_pet(db, current_user, pet_id, active_only=True, lock=True)
 
     # Checks the actual image, removes metadata and converts to JPEG.
     # Uses the existing 8 MB upload limit.

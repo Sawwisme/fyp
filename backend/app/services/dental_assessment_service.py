@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.models import DentalAssessmentJob, DentalImage, Pet
 from app.services.dental_image_service import get_image_path
-from app.services.pet_service import get_owner_profile, get_pet
+from app.services.pet_service import get_owner_profile, get_pet, require_active_pet
 from app.services.assessment_interpretation import (
     normalize_assessment,
 )
@@ -64,8 +64,11 @@ def _serialize(job):
 
 def queue_assessment(db, current_user, image_id):
     try:
+        # Match lifecycle lock order: pet first, then image/job.
+        owned_image = _owned_image(db, current_user, image_id)
+        pet = get_pet(db, current_user, owned_image.pet_id, lock=True)
         # Lock the uploaded image to serialize duplicate start requests.
-        _owned_image(
+        image = _owned_image(
             db,
             current_user,
             image_id,
@@ -84,6 +87,8 @@ def queue_assessment(db, current_user, image_id):
             response = _serialize(existing)
             db.commit()
             return response
+
+        require_active_pet(pet)
 
         # Confirm that the owner's uploaded file still exists.
         # This never reads an image from the training dataset.

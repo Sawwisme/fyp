@@ -1,3 +1,4 @@
+from app.services.pet_service import require_active_pet
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -70,6 +71,8 @@ def create_request(
             raise HTTPException(
                 404, "Pet not found in your account."
             )
+
+        require_active_pet(pet)
 
         # Serialize submissions using the clinic and pet locks,
         # then check whether a pending request already exists.
@@ -359,6 +362,8 @@ def approve_request(
             raise HTTPException(
                 409, "The pet no longer belongs to this owner."
             )
+
+        require_active_pet(pet)
 
         overlapping = db.scalar(
             select(Appointment.appointment_id)

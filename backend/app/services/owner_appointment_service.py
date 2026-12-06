@@ -1,3 +1,4 @@
+from app.services.pet_service import require_active_pet
 from datetime import date, datetime, timezone
 
 from fastapi import HTTPException
@@ -292,6 +293,8 @@ def create_appointment(
             raise HTTPException(
                 404, "Pet not found in your account."
             )
+
+        require_active_pet(pet)
 
         validate_scan_booking(
             db,
@@ -835,6 +838,8 @@ def reschedule_my_appointment(
             raise HTTPException(
                 409, "This pet no longer belongs to your account."
             )
+
+        require_active_pet(pet)
 
         overlapping = db.scalar(
             select(Appointment.appointment_id)
